@@ -271,6 +271,8 @@ export function MoistrakProvider({ enabled, children }: PropsWithChildren<{ enab
           dispatch({ type: 'simulated', simulated });
           try {
             await api.demo?.setSimulated?.(simulated);
+            const fresh = await api.getSnapshot();
+            dispatch({ type: 'loaded', data: fresh });
           } catch (error) {
             dispatch({ type: 'simulated', simulated: previous });
             throw error;

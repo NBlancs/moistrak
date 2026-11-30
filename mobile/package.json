@@ -1,7 +1,7 @@
 {
   "name": "moistrak-mobile",
   "main": "expo-router/entry",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "dependencies": {
     "@expo-google-fonts/open-sans": "^0.4.2",
     "@expo-google-fonts/poppins": "^0.4.1",

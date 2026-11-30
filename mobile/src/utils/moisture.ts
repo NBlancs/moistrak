@@ -1,5 +1,5 @@
 import { colors } from '@/theme';
-import type { Zone } from '@/types/domain';
+import type { SystemStatus, Zone, ZoneId } from '@/types/domain';
 
 export type MoistureBandKey = 'dry' | 'low' | 'optimal' | 'wet';
 
@@ -66,6 +66,26 @@ export function getWifiQuality(rssi: number): { label: string; icon: 'wifi-stren
   if (rssi >= -67) return { label: 'Good', icon: 'wifi-strength-3' };
   if (rssi >= -75) return { label: 'Fair', icon: 'wifi-strength-2' };
   return { label: 'Weak', icon: 'wifi-strength-1' };
+}
+
+export function isLiveEsp32Zone(zone: Pick<Zone, 'sensorChannel'>, system: Pick<SystemStatus, 'simulated' | 'liveChannels'> | null | undefined): boolean {
+  return Boolean(system && !system.simulated && system.liveChannels.includes(zone.sensorChannel));
+}
+
+export function pickDashboardZone(
+  zones: readonly Zone[],
+  selectedId: ZoneId | null,
+  system: Pick<SystemStatus, 'simulated' | 'liveChannels'> | null | undefined,
+): Zone | undefined {
+  if (selectedId) {
+    const selected = zones.find((item) => item.id === selectedId);
+    if (selected) return selected;
+  }
+  if (system && !system.simulated && system.liveChannels.length > 0) {
+    const live = zones.find((item) => system.liveChannels.includes(item.sensorChannel));
+    if (live) return live;
+  }
+  return zones[0];
 }
 
 /** Interpolates between two hex colors; used to shade trend bars by value. */

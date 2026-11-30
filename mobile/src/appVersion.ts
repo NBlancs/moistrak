@@ -1,2 +1,2 @@
 /** Single source of truth for the running app version (matches `package.json` & `app.json`). */
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';

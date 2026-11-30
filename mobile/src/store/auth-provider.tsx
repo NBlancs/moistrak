@@ -1,14 +1,14 @@
-import { createContext, use, useEffect, useState, type PropsWithChildren } from 'react';
+import { createContext, use, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 
 import { api } from '@/services';
-import { loadSession, saveSession } from '@/services/session-storage';
+import { loadRememberMe, loadSession, saveRememberMe, saveSession } from '@/services/session-storage';
 import type { AuthSession, SocialProvider } from '@/types/domain';
 
 type AuthContextValue = {
   session: AuthSession | null;
   /** True until a saved session has been looked up on launch. */
   restoring: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   signInWithProvider: (provider: SocialProvider) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
@@ -18,28 +18,32 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 /**
- * Holds the signed-in session and keeps it on the device, so users stay signed in.
+ * Holds the signed-in session and persists it across launches when "Remember me" is enabled.
  * Navigation reacts to it through `Stack.Protected` in `src/app/_layout.tsx`.
  */
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [restoring, setRestoring] = useState(true);
+  const rememberSessionRef = useRef(true);
 
   useEffect(() => {
     let cancelled = false;
-    loadSession().then((stored) => {
+    Promise.all([loadSession(), loadRememberMe()]).then(([stored, rememberPref]) => {
       if (cancelled) return;
-      if (stored) {
+      rememberSessionRef.current = rememberPref.enabled;
+      if (stored && rememberPref.enabled) {
         api.setSession(stored);
         setSession(stored);
+      } else if (stored && !rememberPref.enabled) {
+        void saveSession(null);
       }
       setRestoring(false);
     });
 
-    // The API renews tokens on its own; persist the new session (or drop an expired one).
+    // Keep refreshed tokens saved only when Remember me is active; drop expired sessions cleanly.
     const unsubscribe = api.onSessionChange((next) => {
       setSession(next);
-      void saveSession(next);
+      void saveSession(next && rememberSessionRef.current ? next : null);
     });
     return () => {
       cancelled = true;
@@ -47,18 +51,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
-  const begin = (next: AuthSession) => {
+  const begin = (next: AuthSession, rememberMe = true) => {
+    rememberSessionRef.current = rememberMe;
     api.setSession(next);
     setSession(next);
-    void saveSession(next);
+    void saveSession(rememberMe ? next : null);
   };
 
   const value: AuthContextValue = {
     session,
     restoring,
-    signIn: async (email, password) => begin(await api.signIn(email, password)),
-    signUp: async (name, email, password) => begin(await api.signUp(name, email, password)),
-    signInWithProvider: async (provider) => begin(await api.signInWithProvider(provider)),
+    signIn: async (email, password, rememberMe = true) => {
+      const next = await api.signIn(email, password);
+      void saveRememberMe({ enabled: rememberMe, email: rememberMe ? email.trim() : '' });
+      begin(next, rememberMe);
+    },
+    signUp: async (name, email, password) => {
+      const next = await api.signUp(name, email, password);
+      void saveRememberMe({ enabled: true, email: email.trim() });
+      begin(next, true);
+    },
+    signInWithProvider: async (provider) => begin(await api.signInWithProvider(provider), true),
     requestPasswordReset: (email) => api.requestPasswordReset(email),
     signOut: async () => {
       try {

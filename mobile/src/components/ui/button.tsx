@@ -64,7 +64,11 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={config.label} />
       ) : (
-        <Text style={[styles.label, emphasized && styles.emphasized, { color: config.label }, labelStyle]}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+          style={[styles.label, emphasized && styles.emphasized, { color: config.label }, labelStyle]}>
           {emphasized ? title.toUpperCase() : title}
         </Text>
       )}
@@ -86,11 +90,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.button,
     fontSize: 16,
     lineHeight: 22,
+    textAlign: 'center',
   },
   emphasized: {
     fontFamily: fonts.buttonRegular,
     fontSize: 20,
     lineHeight: 26,
     letterSpacing: 2.5,
+    textAlign: 'center',
   },
 });

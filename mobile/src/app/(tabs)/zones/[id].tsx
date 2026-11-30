@@ -64,6 +64,7 @@ export default function ZoneDetailScreen() {
   const heatAdjustment = zone.effectiveThreshold - zone.baseThreshold;
   const threshold = draft ?? zone.baseThreshold;
   const online = system?.online ?? false;
+  const isLiveChannel = Boolean(!system?.simulated && system?.liveChannels.includes(zone.sensorChannel));
 
   const commitThreshold = async (value: number) => {
     const next = Math.round(value);
@@ -104,6 +105,7 @@ export default function ZoneDetailScreen() {
             <View style={styles.titleCopy}>
               <Text style={styles.overline}>
                 {zone.label} · Sensor CH {zone.sensorChannel}
+                {isLiveChannel ? ' · ESP32 LIVE' : ''}
               </Text>
               <Text style={styles.plant} accessibilityRole="header">
                 {zone.plant}
@@ -157,7 +159,10 @@ export default function ZoneDetailScreen() {
             </View>
           </View>
 
-          <SectionTitle title="Soil pH & NPK" meta={`Channel ${zone.sensorChannel}`} />
+          <SectionTitle
+            title="Soil pH & NPK"
+            meta={isLiveChannel ? `ESP32 CH ${zone.sensorChannel} Live` : system?.simulated ? 'Simulated demo' : `Channel ${zone.sensorChannel}`}
+          />
           <SoilNutrientsGrid zone={zone} />
 
           <SectionTitle title="Threshold" meta="Stored on the ESP32" />

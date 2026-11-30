@@ -444,5 +444,6 @@ const styles = StyleSheet.create({
   },
   action: {
     flex: 1,
+    paddingHorizontal: 14,
   },
 });

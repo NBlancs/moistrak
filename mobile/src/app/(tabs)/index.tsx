@@ -22,7 +22,7 @@ import { useMoistrak } from '@/store/moistrak-provider';
 import { colors, fonts, spacing } from '@/theme';
 import type { ZoneId } from '@/types/domain';
 import { formatDuration, formatPh, formatTemperature, timeAgo } from '@/utils/format';
-import { CONDITION_COLORS, getTemperatureStatus, getWifiQuality, getZoneCondition } from '@/utils/moisture';
+import { CONDITION_COLORS, getTemperatureStatus, getWifiQuality, getZoneCondition, isLiveEsp32Zone, pickDashboardZone } from '@/utils/moisture';
 
 function greeting(now: number) {
   const hour = new Date(now).getHours();
@@ -37,7 +37,7 @@ export default function DashboardScreen() {
   const { session } = useAuth();
   const now = useNow(5000);
   const [selectedId, setSelectedId] = useState<ZoneId | null>(null);
-  const zone = zones.find((item) => item.id === selectedId) ?? zones[0];
+  const zone = pickDashboardZone(zones, selectedId, system);
   const firstName = session?.user.name.split(' ')[0] ?? 'there';
 
   const header = (
@@ -73,6 +73,7 @@ export default function DashboardScreen() {
   const temperature = getTemperatureStatus(zone.temperature);
   const running = zone.pump.state === 'running';
   const wifi = getWifiQuality(system.wifi.rssi);
+  const isLiveZone = isLiveEsp32Zone(zone, system);
 
   return (
     <Screen refreshable>
@@ -82,11 +83,14 @@ export default function DashboardScreen() {
         <View style={styles.chips}>
           <ChipRow
             variant="outlined"
-            options={zones.map((item) => ({
-              key: item.id,
-              label: `${item.label} · ${item.plant}`,
-              dot: CONDITION_COLORS[getZoneCondition(item)],
-            }))}
+            options={zones.map((item) => {
+              const live = isLiveEsp32Zone(item, system);
+              return {
+                key: item.id,
+                label: `${item.label} · ${item.plant}${live ? ' · Live' : ''}`,
+                dot: CONDITION_COLORS[getZoneCondition(item)],
+              };
+            })}
             selected={zone.id}
             onSelect={setSelectedId}
           />
@@ -119,7 +123,16 @@ export default function DashboardScreen() {
         />
       </View>
 
-      <SectionTitle title="Soil pH & NPK" meta={`pH ${formatPh(zone.ph)} · CH ${zone.sensorChannel}`} />
+      <SectionTitle
+        title="Soil pH & NPK"
+        meta={
+          isLiveZone
+            ? `pH ${formatPh(zone.ph)} · ESP32 CH ${zone.sensorChannel} Live`
+            : system.simulated
+              ? `pH ${formatPh(zone.ph)} · Simulated demo`
+              : `pH ${formatPh(zone.ph)} · CH ${zone.sensorChannel} (inactive)`
+        }
+      />
       <SoilNutrientsGrid zone={zone} />
 
       <SectionTitle title="Moisture trend" meta="Last 6 hours" />

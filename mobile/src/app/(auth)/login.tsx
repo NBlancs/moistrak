@@ -1,5 +1,6 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { AuthScreen } from '@/components/auth/auth-screen';
@@ -9,6 +10,7 @@ import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { PLANT_IMAGES } from '@/constants/plant-images';
 import { errorMessage } from '@/services';
+import { loadRememberMe } from '@/services/session-storage';
 import { useAuth } from '@/store/auth-provider';
 import { colors, fonts, spacing } from '@/theme';
 import { showAlert } from '@/utils/alert';
@@ -23,8 +25,23 @@ export default function LoginScreen() {
   const { width } = useWindowDimensions();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState<Busy>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadRememberMe().then((pref) => {
+      if (cancelled) return;
+      setRememberMe(pref.enabled);
+      if (pref.enabled && pref.email) {
+        setEmail((current) => current || pref.email);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const submit = async () => {
     const next: Errors = { email: validateEmail(email), password: validatePassword(password) };
@@ -33,7 +50,7 @@ export default function LoginScreen() {
 
     setBusy('login');
     try {
-      await signIn(email, password);
+      await signIn(email, password, rememberMe);
     } catch (error) {
       setErrors({ form: errorMessage(error) });
       setBusy(null);
@@ -98,13 +115,30 @@ export default function LoginScreen() {
           returnKeyType="go"
           onSubmitEditing={submit}
         />
-        <Pressable accessibilityRole="button" onPress={forgotPassword} hitSlop={8} style={styles.forgot} disabled={busy !== null}>
-          {busy === 'reset' ? (
-            <ActivityIndicator size="small" color={colors.textMuted} />
-          ) : (
-            <Text style={styles.forgotText}>Forgot Password</Text>
-          )}
-        </Pressable>
+        <View style={styles.optionsRow}>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: rememberMe }}
+            accessibilityLabel="Remember me"
+            onPress={() => setRememberMe((value) => !value)}
+            hitSlop={8}
+            disabled={busy !== null}
+            style={styles.remember}>
+            <MaterialCommunityIcons
+              name={rememberMe ? 'checkbox-marked' : 'checkbox-blank-outline'}
+              size={20}
+              color={rememberMe ? colors.primary : colors.textMuted}
+            />
+            <Text style={styles.rememberText}>Remember me</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={forgotPassword} hitSlop={8} style={styles.forgot} disabled={busy !== null}>
+            {busy === 'reset' ? (
+              <ActivityIndicator size="small" color={colors.textMuted} />
+            ) : (
+              <Text style={styles.forgotText}>Forgot Password</Text>
+            )}
+          </Pressable>
+        </View>
       </View>
 
       {!!errors.form && <Text style={styles.formError}>{errors.form}</Text>}
@@ -128,10 +162,26 @@ const styles = StyleSheet.create({
   form: {
     gap: spacing.md,
   },
+  optionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: spacing.sm,
+  },
+  remember: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 28,
+  },
+  rememberText: {
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+    color: colors.text,
+  },
   forgot: {
-    alignSelf: 'flex-end',
-    marginRight: spacing.lg,
-    minHeight: 20,
+    minHeight: 28,
+    justifyContent: 'center',
   },
   forgotText: {
     fontFamily: fonts.body,
