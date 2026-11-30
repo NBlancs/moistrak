@@ -1,0 +1,364 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import Slider from '@react-native-community/slider';
+import Constants from 'expo-constants';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { PageHeader } from '@/components/page-header';
+import { Screen } from '@/components/screen';
+import { SettingRow, ToggleRow } from '@/components/settings/setting-row';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { SectionTitle } from '@/components/ui/section-title';
+import { ComponentStatusChip, StatusChip } from '@/components/ui/status-chip';
+import { Text } from '@/components/ui/text';
+import { PLANT_IMAGES } from '@/constants/plant-images';
+import { useNow } from '@/hooks/use-now';
+import { api, errorMessage } from '@/services';
+import { useAuth } from '@/store/auth-provider';
+import { useMoistrak } from '@/store/moistrak-provider';
+import { colors, fonts, spacing } from '@/theme';
+import type { AppSettings } from '@/types/domain';
+import { confirmAction, showAlert } from '@/utils/alert';
+import { initials, timeAgo } from '@/utils/format';
+import { getWifiQuality } from '@/utils/moisture';
+
+const LIMITATIONS = [
+  'Threshold adjustments use only soil moisture and temperature — no weather forecasts, rainfall, humidity or plant-species water needs.',
+  'Built for household gardens, potted plants and small nurseries; large-scale farms were not evaluated.',
+  'Live monitoring, notifications and syncing need stable Wi-Fi. If the connection drops, the ESP32 keeps irrigating with its locally stored thresholds.',
+];
+
+/** Settings tab (no Figma frame — follows the Home screen's style). */
+export default function SettingsScreen() {
+  const { session, signOut } = useAuth();
+  const { system, settings, updateSettings, setDeviceOnline, setSimulated } = useMoistrak();
+  const now = useNow(10_000);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [defaultDraft, setDefaultDraft] = useState<number | null>(null);
+
+  if (!system || !settings) return null;
+
+  const wifi = getWifiQuality(system.wifi.rssi);
+  const save = (patch: Partial<AppSettings>) =>
+    updateSettings(patch).catch((error) => showAlert('Could not save setting', errorMessage(error)));
+  const setNotification = (key: keyof AppSettings['notifications'], enabled: boolean) =>
+    save({ notifications: { ...settings.notifications, [key]: enabled } });
+
+  return (
+    <Screen>
+      <PageHeader
+        title="Settings"
+        eyebrow="Account & device"
+        photo={PLANT_IMAGES.lemon}
+        showProfile={false}
+        status={
+          system.online ? <StatusChip label="ESP32 connected" /> : <StatusChip tone="danger" label="ESP32 offline" />
+        }
+      />
+
+      <Card style={styles.profile}>
+        <View style={styles.initials}>
+          <Text style={styles.initialsText}>{initials(session?.user.name ?? '')}</Text>
+        </View>
+        <View style={styles.profileCopy}>
+          <Text style={styles.profileName}>{session?.user.name}</Text>
+          <Text style={styles.profileEmail}>{session?.user.email}</Text>
+        </View>
+      </Card>
+
+      <SectionTitle title="Device" meta={`Synced ${timeAgo(system.lastSyncAt, now)}`} />
+      <Card style={styles.group}>
+        <SettingRow
+          icon="chip"
+          label="ESP32 Controller"
+          danger={!system.online}
+          right={<ComponentStatusChip status={system.components.controller} />}
+        />
+        <SettingRow
+          divider
+          danger={!system.online}
+          icon={system.online ? 'wifi' : 'wifi-off'}
+          label="Wi-Fi"
+          value={system.online ? `${system.wifi.ssid} · ${wifi.label}` : 'Disconnected'}
+        />
+        <SettingRow divider icon="lan-connect" label="IP address" value={system.ipAddress} />
+        <SettingRow divider icon="information-outline" label="Firmware" value={system.firmwareVersion} />
+        <SettingRow divider icon="server-network" label="Server" value={api.serverInfo().label} />
+        <SettingRow
+          divider
+          icon={system.simulated ? 'flask-outline' : 'access-point'}
+          label="Data source"
+          description={
+            api.serverInfo().kind === 'demo'
+              ? 'Offline demo simulator'
+              : system.simulated
+                ? 'Simulated readings from cloud'
+                : 'Live readings from ESP32'
+          }
+          right={
+            <StatusChip
+              tone={system.simulated ? 'warning' : 'good'}
+              label={system.simulated ? 'Demo data' : 'Live · ESP32'}
+            />
+          }
+        />
+      </Card>
+
+      <SectionTitle title="Irrigation" meta="Applied by the ESP32" />
+      <Card style={styles.group}>
+        <ToggleRow
+          icon="thermometer-lines"
+          label="Dynamic threshold"
+          description="Waters a little earlier when the soil is warm: +5% at 30 °C, +10% at 35 °C."
+          enabled={settings.dynamicThreshold}
+          onChange={(enabled) => save({ dynamicThreshold: enabled })}
+        />
+        <SettingRow
+          divider
+          icon="tune-variant"
+          label="Default threshold"
+          description="Pre-filled when you add a new zone"
+          right={
+            <View style={styles.valuePill}>
+              <Text style={styles.valuePillText}>{defaultDraft ?? settings.defaultThreshold}%</Text>
+            </View>
+          }
+        />
+        <Slider
+          accessibilityLabel="Default threshold for new zones"
+          minimumValue={10}
+          maximumValue={80}
+          step={1}
+          value={settings.defaultThreshold}
+          onValueChange={(value) => setDefaultDraft(Math.round(value))}
+          onSlidingComplete={(value) => {
+            setDefaultDraft(null);
+            save({ defaultThreshold: Math.round(value) });
+          }}
+          minimumTrackTintColor={colors.primary}
+          maximumTrackTintColor="#D5DDD8"
+          thumbTintColor={colors.primary}
+          style={styles.slider}
+        />
+      </Card>
+
+      <SectionTitle title="Notifications" />
+      <Card style={styles.group}>
+        <ToggleRow
+          icon="water-pump"
+          label="Irrigation started / completed"
+          enabled={settings.notifications.irrigation}
+          onChange={(enabled) => setNotification('irrigation', enabled)}
+        />
+        <ToggleRow
+          divider
+          icon="water-alert"
+          label="Low moisture alerts"
+          enabled={settings.notifications.lowMoisture}
+          onChange={(enabled) => setNotification('lowMoisture', enabled)}
+        />
+        <ToggleRow
+          divider
+          icon="thermometer-alert"
+          label="High temperature alerts"
+          enabled={settings.notifications.highTemperature}
+          onChange={(enabled) => setNotification('highTemperature', enabled)}
+        />
+        <ToggleRow
+          divider
+          icon="wifi-off"
+          label="Device connectivity"
+          enabled={settings.notifications.connectivity}
+          onChange={(enabled) => setNotification('connectivity', enabled)}
+        />
+      </Card>
+
+      {(setSimulated || setDeviceOnline) && (
+        <>
+          <SectionTitle title="Data source & demo mode" meta={system.simulated ? 'Simulated ESP32' : 'Live ESP32'} />
+          <Card style={styles.group}>
+            {setSimulated && (
+              <ToggleRow
+                icon="flask-outline"
+                label="Use simulated demo data"
+                description="Turn on for simulated cloud demo readings, or turn off for live ESP32 moisture data."
+                enabled={system.simulated}
+                onChange={(simulated) =>
+                  setSimulated(simulated).catch((error) => showAlert('Could not switch data source', errorMessage(error)))
+                }
+              />
+            )}
+            {setDeviceOnline && system.simulated && (
+              <ToggleRow
+                divider={Boolean(setSimulated)}
+                icon="access-point-network-off"
+                label="Simulate Wi-Fi loss"
+                description="Preview how the app behaves when the ESP32 goes offline."
+                enabled={!system.online}
+                onChange={(offline) => setDeviceOnline(!offline)}
+              />
+            )}
+          </Card>
+        </>
+      )}
+
+      <SectionTitle title="About" meta={`Version ${Constants.expoConfig?.version ?? '1.0.0'}`} />
+      <Card style={styles.group}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: aboutOpen }}
+          onPress={() => setAboutOpen((open) => !open)}
+          style={styles.aboutHeader}>
+          <View style={styles.aboutBubble}>
+            <MaterialCommunityIcons name="sprout" size={19} color={colors.primary} />
+          </View>
+          <Text style={styles.aboutTitle}>About MOISTRAK</Text>
+          <MaterialCommunityIcons name={aboutOpen ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textMuted} />
+        </Pressable>
+        {aboutOpen && (
+          <View style={styles.about}>
+            <Text style={styles.aboutBody}>
+              Real-time soil moisture and temperature monitoring with ESP32-based, threshold-controlled automatic irrigation
+              for efficient water management.
+            </Text>
+            <Text style={styles.aboutHeading}>Limitations</Text>
+            {LIMITATIONS.map((item) => (
+              <View key={item} style={styles.bullet}>
+                <View style={styles.bulletDot} />
+                <Text style={[styles.aboutBody, styles.bulletText]}>{item}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </Card>
+
+      <Button
+        title="Log out"
+        variant="danger"
+        emphasized
+        labelStyle={styles.logoutLabel}
+        onPress={() => confirmAction('Log out?', 'You will need to sign in again to monitor your garden.', 'Log out', signOut)}
+        style={styles.logout}
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  profile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+    marginTop: spacing.xxl,
+  },
+  initials: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+  },
+  initialsText: {
+    fontFamily: fonts.headingSemiBold,
+    fontSize: 20,
+    lineHeight: 26,
+    color: colors.white,
+  },
+  profileCopy: {
+    flex: 1,
+  },
+  profileName: {
+    fontFamily: fonts.headingSemiBold,
+    fontSize: 17,
+    lineHeight: 23,
+    color: colors.text,
+  },
+  profileEmail: {
+    fontFamily: fonts.body,
+    fontSize: 14,
+    lineHeight: 19,
+    color: colors.textMuted,
+  },
+  group: {
+    paddingVertical: spacing.xs,
+  },
+  valuePill: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: colors.primarySoft,
+  },
+  valuePillText: {
+    fontFamily: fonts.bodyBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.primary,
+  },
+  slider: {
+    height: 40,
+    marginBottom: spacing.sm,
+  },
+  aboutHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  aboutBubble: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primarySoft,
+  },
+  aboutTitle: {
+    flex: 1,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    color: colors.text,
+  },
+  about: {
+    gap: spacing.sm,
+    paddingBottom: spacing.md,
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  aboutHeading: {
+    fontFamily: fonts.headingSemiBold,
+    fontSize: 14,
+    color: colors.primary,
+    marginTop: spacing.xs,
+  },
+  aboutBody: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#444444',
+  },
+  bullet: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  bulletDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginTop: 7,
+    backgroundColor: colors.accent,
+  },
+  bulletText: {
+    flex: 1,
+  },
+  logout: {
+    marginTop: spacing.xxl + spacing.sm,
+  },
+  logoutLabel: {
+    fontSize: 16,
+    lineHeight: 22,
+    letterSpacing: 2,
+  },
+});

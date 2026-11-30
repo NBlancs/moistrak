@@ -1,0 +1,11 @@
+# Supabase CLI settings for this repo (remote project: twmdytjqchiifotbgjht).
+project_id = "moistrak"
+
+# The MOISTRAK API. Its source lives in ../backend so the local Node server and the
+# Edge Function share one codebase.
+[functions.moistrak-api]
+enabled = true
+# The API verifies Supabase access tokens itself; /auth/login must be reachable without one.
+verify_jwt = false
+entrypoint = "../backend/edge/index.ts"
+import_map = "../backend/deno.json"

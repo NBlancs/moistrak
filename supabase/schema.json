@@ -1,0 +1,199 @@
+{
+  "public": {
+    "tables": {
+      "profiles": {
+        "columns": {
+          "id": { "type": "uuid", "primary_key": true, "nullable": false, "references": "auth.users(id)" },
+          "name": { "type": "text", "nullable": false },
+          "created_at": { "type": "timestamptz", "nullable": false, "default": "now()" },
+          "updated_at": { "type": "timestamptz", "nullable": false, "default": "now()" }
+        }
+      },
+      "user_settings": {
+        "columns": {
+          "user_id": { "type": "uuid", "primary_key": true, "nullable": false, "references": "auth.users(id)" },
+          "dynamic_threshold": { "type": "boolean", "nullable": false, "default": true },
+          "default_threshold": { "type": "smallint", "nullable": false, "default": 40 },
+          "notify_irrigation": { "type": "boolean", "nullable": false, "default": true },
+          "notify_low_moisture": { "type": "boolean", "nullable": false, "default": true },
+          "notify_high_temperature": { "type": "boolean", "nullable": false, "default": true },
+          "notify_connectivity": { "type": "boolean", "nullable": false, "default": true },
+          "updated_at": { "type": "timestamptz", "nullable": false, "default": "now()" }
+        }
+      },
+      "devices": {
+        "columns": {
+          "id": { "type": "uuid", "primary_key": true, "nullable": false, "default": "gen_random_uuid()" },
+          "user_id": { "type": "uuid", "nullable": false, "unique": true, "references": "auth.users(id)" },
+          "name": { "type": "text", "nullable": false, "default": "ESP32 Controller" },
+          "firmware_version": { "type": "text", "nullable": false, "default": "v1.0.3" },
+          "ip_address": { "type": "inet", "nullable": true },
+          "wifi_ssid": { "type": "text", "nullable": true },
+          "wifi_rssi": { "type": "smallint", "nullable": true },
+          "timezone": { "type": "text", "nullable": false, "default": "Asia/Singapore" },
+          "online": { "type": "boolean", "nullable": false, "default": true },
+          "last_seen_at": { "type": "timestamptz", "nullable": true },
+          "simulated": { "type": "boolean", "nullable": false, "default": true },
+          "demo_offline": { "type": "boolean", "nullable": false, "default": false },
+          "created_at": { "type": "timestamptz", "nullable": false, "default": "now()" },
+          "updated_at": { "type": "timestamptz", "nullable": false, "default": "now()" }
+        }
+      },
+      "zones": {
+        "columns": {
+          "id": { "type": "uuid", "primary_key": true, "nullable": false, "default": "gen_random_uuid()" },
+          "device_id": { "type": "uuid", "nullable": false, "references": "public.devices(id)" },
+          "user_id": { "type": "uuid", "nullable": false, "references": "auth.users(id)" },
+          "position": { "type": "smallint", "nullable": false },
+          "label": { "type": "text", "generated": "ALWAYS AS ('Zone ' || position::text) STORED" },
+          "name": { "type": "text", "nullable": false },
+          "plant": { "type": "text", "nullable": false },
+          "image": { "type": "text", "nullable": false, "enum": ["mango", "lemon", "seedlings", "strawberry"] },
+          "sensor_channel": { "type": "smallint", "nullable": false },
+          "moisture": { "type": "numeric(4,1)", "nullable": false },
+          "temperature": { "type": "numeric(4,1)", "nullable": false },
+          "last_reading_at": { "type": "timestamptz", "nullable": false, "default": "now()" },
+          "base_threshold": { "type": "smallint", "nullable": false },
+          "effective_threshold": { "type": "smallint", "nullable": false },
+          "pump_state": { "type": "text", "nullable": false, "default": "idle", "enum": ["running", "idle"] },
+          "pump_since": { "type": "timestamptz", "nullable": true },
+          "last_watered_at": { "type": "timestamptz", "nullable": true },
+          "water_used_today_l": { "type": "numeric(7,2)", "nullable": false, "default": 0 },
+          "created_at": { "type": "timestamptz", "nullable": false, "default": "now()" },
+          "updated_at": { "type": "timestamptz", "nullable": false, "default": "now()" }
+        },
+        "unique": [
+          ["device_id", "sensor_channel"],
+          ["device_id", "position"]
+        ],
+        "indexes": [
+          ["user_id", "position"]
+        ]
+      },
+      "sensor_readings": {
+        "columns": {
+          "id": { "type": "bigint", "primary_key": true, "identity": true },
+          "zone_id": { "type": "uuid", "nullable": false, "references": "public.zones(id)" },
+          "user_id": { "type": "uuid", "nullable": false, "references": "auth.users(id)" },
+          "recorded_at": { "type": "timestamptz", "nullable": false },
+          "moisture": { "type": "numeric(4,1)", "nullable": false },
+          "temperature": { "type": "numeric(4,1)", "nullable": false }
+        },
+        "indexes": [
+          ["zone_id", "recorded_at DESC"],
+          ["user_id", "recorded_at DESC"]
+        ]
+      },
+      "watering_events": {
+        "columns": {
+          "id": { "type": "bigint", "primary_key": true, "identity": true },
+          "user_id": { "type": "uuid", "nullable": false, "references": "auth.users(id)" },
+          "zone_id": { "type": "uuid", "nullable": false, "references": "public.zones(id)" },
+          "record_no": { "type": "integer", "nullable": false },
+          "zone_name": { "type": "text", "nullable": false },
+          "started_at": { "type": "timestamptz", "nullable": false },
+          "ended_at": { "type": "timestamptz", "nullable": false },
+          "duration_sec": { "type": "integer", "nullable": false },
+          "water_used_l": { "type": "numeric(6,2)", "nullable": false },
+          "moisture_before": { "type": "smallint", "nullable": false },
+          "moisture_after": { "type": "smallint", "nullable": false },
+          "created_at": { "type": "timestamptz", "nullable": false, "default": "now()" }
+        },
+        "unique": [
+          ["user_id", "record_no"]
+        ],
+        "indexes": [
+          ["user_id", "ended_at DESC"],
+          ["zone_id"]
+        ]
+      },
+      "notifications": {
+        "columns": {
+          "id": { "type": "bigint", "primary_key": true, "identity": true },
+          "user_id": { "type": "uuid", "nullable": false, "references": "auth.users(id)" },
+          "zone_id": { "type": "uuid", "nullable": true, "references": "public.zones(id)" },
+          "kind": {
+            "type": "text",
+            "nullable": false,
+            "enum": [
+              "irrigation_started",
+              "irrigation_completed",
+              "low_moisture",
+              "high_temperature",
+              "device_offline",
+              "device_online",
+              "threshold_updated"
+            ]
+          },
+          "title": { "type": "text", "nullable": false },
+          "message": { "type": "text", "nullable": false },
+          "read_at": { "type": "timestamptz", "nullable": true },
+          "created_at": { "type": "timestamptz", "nullable": false, "default": "now()" }
+        },
+        "indexes": [
+          ["user_id", "created_at DESC"],
+          ["zone_id"]
+        ]
+      }
+    },
+    "views": {
+      "zone_trends": {
+        "columns": {
+          "zone_id": { "type": "uuid" },
+          "bucket": { "type": "timestamptz" },
+          "moisture": { "type": "numeric(4,1)" }
+        }
+      }
+    }
+  },
+  "private": {
+    "tables": {
+      "sim_devices": {
+        "columns": {
+          "device_id": { "type": "uuid", "primary_key": true, "nullable": false, "references": "public.devices(id)" },
+          "simulated_at": { "type": "timestamptz", "nullable": false, "default": "now()" },
+          "offline_since": { "type": "timestamptz", "nullable": true }
+        }
+      },
+      "sim_zones": {
+        "columns": {
+          "zone_id": { "type": "uuid", "primary_key": true, "nullable": false, "references": "public.zones(id)" },
+          "device_id": { "type": "uuid", "nullable": false, "references": "public.devices(id)" },
+          "moisture": { "type": "double precision", "nullable": false },
+          "temp_base": { "type": "double precision", "nullable": false },
+          "temp_amplitude": { "type": "double precision", "nullable": false },
+          "temp_drift": { "type": "double precision", "nullable": false, "default": 0 },
+          "dry_rate": { "type": "double precision", "nullable": false },
+          "rise_rate": { "type": "double precision", "nullable": false },
+          "flow_lpm": { "type": "double precision", "nullable": false },
+          "pump_running": { "type": "boolean", "nullable": false, "default": false },
+          "pump_changed_at": { "type": "timestamptz", "nullable": true },
+          "pump_started_at": { "type": "timestamptz", "nullable": true },
+          "moisture_at_start": { "type": "double precision", "nullable": true },
+          "last_watered_at": { "type": "timestamptz", "nullable": true },
+          "water_today_l": { "type": "double precision", "nullable": false, "default": 0 },
+          "water_day": { "type": "date", "nullable": true },
+          "heat_bonus": { "type": "smallint", "nullable": false, "default": 0 },
+          "last_heat_alert_at": { "type": "timestamptz", "nullable": true },
+          "last_low_alert_at": { "type": "timestamptz", "nullable": true },
+          "last_logged_at": { "type": "timestamptz", "nullable": true }
+        },
+        "indexes": [
+          ["device_id"]
+        ]
+      },
+      "sim_outbox": {
+        "columns": {
+          "id": { "type": "bigint", "primary_key": true, "identity": true },
+          "device_id": { "type": "uuid", "nullable": false, "references": "public.devices(id)" },
+          "kind": { "type": "text", "nullable": false, "enum": ["watering", "notification"] },
+          "payload": { "type": "jsonb", "nullable": false },
+          "created_at": { "type": "timestamptz", "nullable": false, "default": "now()" }
+        },
+        "indexes": [
+          ["device_id", "id"]
+        ]
+      }
+    }
+  }
+}

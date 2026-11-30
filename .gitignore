@@ -1,0 +1,26 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Supabase CLI local temp metadata
+supabase/.temp/
+
+# Local Claude/agent settings
+.claude/settings.local.json
+
+# ESP32 local credentials (copy secrets.h.example -> secrets.h)
+moistrak_esp32/**/secrets.h
+
+# Signing keys & certificates
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+keystore.properties
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

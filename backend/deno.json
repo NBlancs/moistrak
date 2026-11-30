@@ -1,0 +1,10 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.117.1",
+    "cors": "npm:cors@2.8.6",
+    "express": "npm:express@5.2.1",
+    "express-rate-limit": "npm:express-rate-limit@8.7.0",
+    "helmet": "npm:helmet@8.3.0",
+    "zod": "npm:zod@4.6.5"
+  }
+}
