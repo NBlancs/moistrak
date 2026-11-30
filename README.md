@@ -1,4 +1,13 @@
-# MOISTRAK
+```text
+                     ▄█
+                ▒▄  ▄███
+                 ▀▒▄███▀
+██▄  ▄██  ▄█████▄  ██  ▄█████▄  ██████  ██████▄   ▄███▄   ██  ▄██
+███▄▄███  ██   ██  ██  ██   ▀▀    ██    ██   ██  ██▀ ▀██  ██▄██▀
+██▀██▀██  ██   ██  ██  ▀█████▄    ██    ██████▀  ███████  ████▄
+██ ▀▀ ██  ██   ██  ██  ▄▄   ██    ██    ██  ▀██  ██   ██  ██ ▀██▄
+██    ██  ▀█████▀  ██  ▀█████▀    ██    ██   ██  ██   ██  ██   ██
+```
 
 Real-Time Soil Moisture and Temperature Monitoring System with ESP32-Based Threshold-Controlled
 Automated Irrigation for Efficient Water Management.
