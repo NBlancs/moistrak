@@ -14,13 +14,14 @@ import { ChipRow } from '@/components/ui/chip-row';
 import { SectionTitle } from '@/components/ui/section-title';
 import { StatusChip } from '@/components/ui/status-chip';
 import { Text } from '@/components/ui/text';
+import { SoilNutrientsGrid } from '@/components/zones/soil-nutrients-card';
 import { resolvePlantImage } from '@/constants/plant-images';
 import { useNow } from '@/hooks/use-now';
 import { useAuth } from '@/store/auth-provider';
 import { useMoistrak } from '@/store/moistrak-provider';
 import { colors, fonts, spacing } from '@/theme';
 import type { ZoneId } from '@/types/domain';
-import { formatDuration, formatTemperature, timeAgo } from '@/utils/format';
+import { formatDuration, formatPh, formatTemperature, timeAgo } from '@/utils/format';
 import { CONDITION_COLORS, getTemperatureStatus, getWifiQuality, getZoneCondition } from '@/utils/moisture';
 
 function greeting(now: number) {
@@ -117,6 +118,9 @@ export default function DashboardScreen() {
           tone={system.online ? 'good' : 'danger'}
         />
       </View>
+
+      <SectionTitle title="Soil pH & NPK" meta={`pH ${formatPh(zone.ph)} · CH ${zone.sensorChannel}`} />
+      <SoilNutrientsGrid zone={zone} />
 
       <SectionTitle title="Moisture trend" meta="Last 6 hours" />
       <Card>

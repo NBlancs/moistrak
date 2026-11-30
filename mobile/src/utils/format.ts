@@ -47,6 +47,14 @@ export function formatTemperature(celsius: number): string {
   return `${Math.round(celsius)}°C`;
 }
 
+export function formatPh(ph: number): string {
+  return Number.isFinite(ph) ? ph.toFixed(1) : '—';
+}
+
+export function formatNutrient(mgPerKg: number): string {
+  return Number.isFinite(mgPerKg) ? `${Math.round(mgPerKg)} mg/kg` : '—';
+}
+
 export function formatLiters(liters: number): string {
   return `${liters < 10 ? liters.toFixed(1) : Math.round(liters)} L`;
 }

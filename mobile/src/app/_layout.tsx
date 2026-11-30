@@ -13,6 +13,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { AppUpdatePrompt } from '@/components/updates/AppUpdatePrompt';
 import { AuthProvider, useAuth } from '@/store/auth-provider';
 import { MoistrakProvider } from '@/store/moistrak-provider';
 import { colors } from '@/theme';
@@ -63,6 +64,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
       </Stack>
+      <AppUpdatePrompt suppressed={!signedIn} />
     </MoistrakProvider>
   );
 }

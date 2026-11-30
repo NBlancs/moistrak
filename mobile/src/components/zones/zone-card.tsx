@@ -7,7 +7,7 @@ import { Text } from '@/components/ui/text';
 import { resolvePlantImage } from '@/constants/plant-images';
 import { colors, fonts, shadow, spacing } from '@/theme';
 import type { Zone } from '@/types/domain';
-import { formatPercent, timeAgo } from '@/utils/format';
+import { formatPercent, formatPh, formatTemperature, timeAgo } from '@/utils/format';
 import { CONDITION_COLORS, getZoneCondition } from '@/utils/moisture';
 
 type ZoneCardProps = {
@@ -37,7 +37,7 @@ export function ZoneCard({ zone, now, liveChannel = false, onPress, onEdit, onDe
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${zone.label}, ${zone.name}. Moisture ${formatPercent(zone.moisture)}. ${status}`}
+      accessibilityLabel={`${zone.label}, ${zone.name}. Moisture ${formatPercent(zone.moisture)}, temperature ${formatTemperature(zone.temperature)}, pH ${formatPh(zone.ph)}. ${status}`}
       accessibilityHint="Opens plant details"
       onPress={onPress}
       style={({ pressed }) => [styles.card, alert && styles.cardAlert, pressed && styles.pressed]}>
@@ -60,6 +60,9 @@ export function ZoneCard({ zone, now, liveChannel = false, onPress, onEdit, onDe
             {status}
           </Text>
         </View>
+        <Text style={styles.metrics} numberOfLines={1}>
+          {formatTemperature(zone.temperature)} · pH {formatPh(zone.ph)} · NPK {Math.round(zone.nitrogen)}-{Math.round(zone.phosphorus)}-{Math.round(zone.potassium)}
+        </Text>
       </View>
       <View style={styles.meter}>
         <Text style={[styles.percent, alert && styles.percentAlert]}>{formatPercent(zone.moisture)}</Text>
@@ -157,6 +160,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 12,
     lineHeight: 16,
+  },
+  metrics: {
+    fontFamily: fonts.body,
+    fontSize: 11,
+    lineHeight: 15,
+    color: colors.textMuted,
+    marginTop: 2,
   },
   meter: {
     alignItems: 'flex-end',

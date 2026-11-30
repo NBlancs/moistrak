@@ -1,0 +1,88 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.19.0
+      - run: npm --prefix backend ci
+      - run: npm --prefix mobile ci
+      - run: npm --prefix mobile run preflight
+  release:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - name: Already published?
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::Release $GITHUB_REF_NAME already exists; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.existing.outputs.skip != 'true'
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - if: steps.existing.outputs.skip != 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24.19.0
+      - if: steps.existing.outputs.skip != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: steps.existing.outputs.skip != 'true'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - if: steps.existing.outputs.skip != 'true'
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+      - if: steps.existing.outputs.skip != 'true'
+        run: npm --prefix mobile ci
+      - name: Restore release keystore
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MOISTRAK_RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MOISTRAK_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add MOISTRAK_RELEASE_KEYSTORE_BASE64 and MOISTRAK_RELEASE_KEYSTORE_PASSWORD secrets."
+            exit 1
+          fi
+          mkdir -p mobile/credentials
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > mobile/credentials/moistrak-release.jks
+          {
+            echo "storeFile=moistrak-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=moistrak"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > mobile/credentials/keystore.properties
+      - name: Build, sign and publish release
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          MOISTRAK_UPDATE_KEY_PEM: ${{ secrets.MOISTRAK_UPDATE_KEY_PEM }}
+          MOISTRAK_GRADLE_ARGS: --no-daemon --max-workers=2
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node mobile/scripts/release-update.mjs --publish
+      - name: Clean signing material
+        if: always()
+        run: rm -f mobile/credentials/moistrak-release.jks mobile/credentials/keystore.properties

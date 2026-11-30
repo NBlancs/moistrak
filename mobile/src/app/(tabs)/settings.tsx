@@ -12,6 +12,8 @@ import { Card } from '@/components/ui/card';
 import { SectionTitle } from '@/components/ui/section-title';
 import { ComponentStatusChip, StatusChip } from '@/components/ui/status-chip';
 import { Text } from '@/components/ui/text';
+import { AppUpdateRow } from '@/components/updates/AppUpdateRow';
+import { APP_VERSION } from '@/appVersion';
 import { PLANT_IMAGES } from '@/constants/plant-images';
 import { useNow } from '@/hooks/use-now';
 import { api, errorMessage } from '@/services';
@@ -203,7 +205,7 @@ export default function SettingsScreen() {
         </>
       )}
 
-      <SectionTitle title="About" meta={`Version ${Constants.expoConfig?.version ?? '1.0.0'}`} />
+      <SectionTitle title="About" meta={`Version ${Constants.expoConfig?.version ?? APP_VERSION}`} />
       <Card style={styles.group}>
         <Pressable
           accessibilityRole="button"
@@ -219,8 +221,8 @@ export default function SettingsScreen() {
         {aboutOpen && (
           <View style={styles.about}>
             <Text style={styles.aboutBody}>
-              Real-time soil moisture and temperature monitoring with ESP32-based, threshold-controlled automatic irrigation
-              for efficient water management.
+              Real-time soil moisture, temperature, pH and NPK monitoring with ESP32-based, threshold-controlled automatic
+              irrigation for efficient water management.
             </Text>
             <Text style={styles.aboutHeading}>Limitations</Text>
             {LIMITATIONS.map((item) => (
@@ -231,6 +233,7 @@ export default function SettingsScreen() {
             ))}
           </View>
         )}
+        <AppUpdateRow />
       </Card>
 
       <Button

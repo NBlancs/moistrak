@@ -36,6 +36,31 @@ export function getTemperatureStatus(celsius: number): { label: string; good: bo
   return { label: 'Hot', good: false };
 }
 
+export type ReadingTone = 'good' | 'info' | 'warning' | 'danger' | 'neutral';
+
+export function getPhStatus(ph: number): { label: string; tone: ReadingTone } {
+  if (!Number.isFinite(ph)) return { label: 'Unknown', tone: 'neutral' };
+  if (ph < 5.5) return { label: 'Acidic', tone: 'warning' };
+  if (ph <= 7.5) return { label: 'Optimal', tone: 'good' };
+  return { label: 'Alkaline', tone: 'warning' };
+}
+
+export type NutrientKind = 'nitrogen' | 'phosphorus' | 'potassium';
+
+const NUTRIENT_RANGES: Record<NutrientKind, { low: number; high: number }> = {
+  nitrogen: { low: 25, high: 80 },
+  phosphorus: { low: 15, high: 60 },
+  potassium: { low: 60, high: 200 },
+};
+
+export function getNutrientStatus(kind: NutrientKind, value: number): { label: string; tone: ReadingTone } {
+  if (!Number.isFinite(value)) return { label: 'Unknown', tone: 'neutral' };
+  const range = NUTRIENT_RANGES[kind];
+  if (value < range.low) return { label: 'Low', tone: 'warning' };
+  if (value <= range.high) return { label: 'Optimal', tone: 'good' };
+  return { label: 'High', tone: 'info' };
+}
+
 export function getWifiQuality(rssi: number): { label: string; icon: 'wifi-strength-4' | 'wifi-strength-3' | 'wifi-strength-2' | 'wifi-strength-1' } {
   if (rssi >= -55) return { label: 'Excellent', icon: 'wifi-strength-4' };
   if (rssi >= -67) return { label: 'Good', icon: 'wifi-strength-3' };

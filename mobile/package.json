@@ -1,7 +1,7 @@
 {
   "name": "moistrak-mobile",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "dependencies": {
     "@expo-google-fonts/open-sans": "^0.4.2",
     "@expo-google-fonts/poppins": "^0.4.1",
@@ -39,7 +39,8 @@
     "@types/react": "~19.2.2",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~57.0.2",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "start": "expo start",
@@ -47,7 +48,11 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "release:keygen": "node scripts/release-keygen.mjs",
+    "release": "node scripts/release-update.mjs",
+    "preflight": "node scripts/preflight.mjs"
   },
   "private": true
 }

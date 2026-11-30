@@ -15,6 +15,7 @@ import { SectionTitle } from '@/components/ui/section-title';
 import { StatusChip } from '@/components/ui/status-chip';
 import { Text } from '@/components/ui/text';
 import { ZoneFormSheet } from '@/components/zones/add-zone-sheet';
+import { SoilNutrientsGrid } from '@/components/zones/soil-nutrients-card';
 import { resolvePlantImage } from '@/constants/plant-images';
 import { useNow } from '@/hooks/use-now';
 import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
@@ -155,6 +156,9 @@ export default function ZoneDetailScreen() {
               />
             </View>
           </View>
+
+          <SectionTitle title="Soil pH & NPK" meta={`Channel ${zone.sensorChannel}`} />
+          <SoilNutrientsGrid zone={zone} />
 
           <SectionTitle title="Threshold" meta="Stored on the ESP32" />
           <Card>
