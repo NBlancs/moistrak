@@ -27,6 +27,23 @@ export const emailBody = z.object({ email });
 
 export const refreshBody = z.object({ refreshToken: z.string().min(10, { error: 'Missing refresh token.' }) });
 
+export const profilePatchBody = z
+  .object({
+    name: z.string().trim().min(2, { error: 'Username must be at least 2 characters.' }).max(80),
+    avatarUrl: z
+      .string({ error: 'Invalid profile image URL.' })
+      .trim()
+      .max(500)
+      .refine((value) => /^https?:\/\/.+/.test(value), { error: 'Profile image must be an http(s) URL.' }),
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, { message: 'No profile changes to save.' });
+
+export const changePasswordBody = z.object({
+  currentPassword: z.string({ error: 'Please enter your current password.' }).min(1, { error: 'Please enter your current password.' }),
+  newPassword: password,
+});
+
 export const zoneIdParam = z.object({ id: z.uuid({ error: 'Zone not found.' }) });
 
 export const thresholdBody = z.object({ threshold });

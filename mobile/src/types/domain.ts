@@ -13,6 +13,17 @@ export type User = {
   id: string;
   name: string;
   email: string;
+  avatarUrl: string;
+};
+
+export type UpdateProfileInput = {
+  name?: string;
+  avatarUrl?: string;
+};
+
+export type ChangePasswordInput = {
+  currentPassword: string;
+  newPassword: string;
 };
 
 export type AuthSession = {

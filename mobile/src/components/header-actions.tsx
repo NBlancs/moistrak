@@ -2,6 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useAuth } from '@/store/auth-provider';
 import { useMoistrak } from '@/store/moistrak-provider';
 import { colors, fonts, shadow, spacing } from '@/theme';
 
@@ -11,6 +12,7 @@ import { Text } from './ui/text';
 /** Notifications bell (with unread badge) and profile avatar, as white circles over the header photo. */
 export function HeaderActions({ showProfile = true }: { showProfile?: boolean }) {
   const { unreadCount } = useMoistrak();
+  const { session } = useAuth();
 
   return (
     <View style={styles.row}>
@@ -33,7 +35,7 @@ export function HeaderActions({ showProfile = true }: { showProfile?: boolean })
           accessibilityLabel="Profile and settings"
           onPress={() => router.navigate('/settings')}
           style={({ pressed }) => [styles.avatarRing, pressed && styles.pressed]}>
-          <Avatar size={40} />
+          <Avatar uri={session?.user.avatarUrl} seed={session?.user.id} size={40} />
         </Pressable>
       )}
     </View>

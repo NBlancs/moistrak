@@ -1,6 +1,16 @@
 import { AppState } from 'react-native';
 
-import type { AppSettings, AuthSession, LiveEvent, MonitoringSnapshot, SystemStatus, UpdateZoneInput, Zone } from '@/types/domain';
+import type {
+  AppSettings,
+  AuthSession,
+  LiveEvent,
+  MonitoringSnapshot,
+  SystemStatus,
+  UpdateProfileInput,
+  UpdateZoneInput,
+  User,
+  Zone,
+} from '@/types/domain';
 
 import { ApiError, type MoistrakApi, type ServerInfo } from '../api';
 
@@ -187,6 +197,9 @@ export function createHttpApi({ servers, livePollMs, demoControls }: Options): M
       throw new ApiError(`Sign in with ${provider === 'facebook' ? 'Facebook' : 'Instagram'} is not available yet.`);
     },
     requestPasswordReset: (email) => post<void>('/auth/forgot-password', { email }, false),
+    updateProfile: (patch: UpdateProfileInput) => request<User>('/auth/profile', { method: 'PATCH', body: JSON.stringify(patch) }),
+    uploadAvatar: (base64, mimeType) => post<User>('/auth/avatar', { base64, mimeType }),
+    changePassword: (currentPassword, newPassword) => post<AuthSession>('/auth/password', { currentPassword, newPassword }),
     async signOut() {
       // Best effort: the session is dropped locally either way.
       if (session) await post<void>('/auth/logout').catch(() => undefined);

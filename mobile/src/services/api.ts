@@ -5,7 +5,9 @@ import type {
   MonitoringSnapshot,
   NewZoneInput,
   SocialProvider,
+  UpdateProfileInput,
   UpdateZoneInput,
+  User,
   Zone,
   ZoneId,
 } from '@/types/domain';
@@ -28,6 +30,9 @@ export interface MoistrakApi {
   signUp(name: string, email: string, password: string): Promise<AuthSession>;
   signInWithProvider(provider: SocialProvider): Promise<AuthSession>;
   requestPasswordReset(email: string): Promise<void>;
+  updateProfile(patch: UpdateProfileInput): Promise<User>;
+  uploadAvatar(base64: string, mimeType: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<User>;
+  changePassword(currentPassword: string, newPassword: string): Promise<AuthSession>;
   signOut(): Promise<void>;
   /** Attach (or clear) the session whose token is used for later requests. */
   setSession(session: AuthSession | null): void;

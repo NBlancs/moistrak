@@ -4,8 +4,10 @@ import Constants from 'expo-constants';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Avatar } from '@/components/avatar';
 import { PageHeader } from '@/components/page-header';
 import { Screen } from '@/components/screen';
+import { ChangePasswordSheet, EditProfileSheet } from '@/components/settings/edit-profile-sheet';
 import { SettingRow, ToggleRow } from '@/components/settings/setting-row';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -22,7 +24,7 @@ import { useMoistrak } from '@/store/moistrak-provider';
 import { colors, fonts, spacing } from '@/theme';
 import type { AppSettings } from '@/types/domain';
 import { confirmAction, showAlert } from '@/utils/alert';
-import { initials, timeAgo } from '@/utils/format';
+import { timeAgo } from '@/utils/format';
 import { getWifiQuality } from '@/utils/moisture';
 
 const LIMITATIONS = [
@@ -38,6 +40,8 @@ export default function SettingsScreen() {
   const now = useNow(10_000);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [defaultDraft, setDefaultDraft] = useState<number | null>(null);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   if (!system || !settings) return null;
 
@@ -60,13 +64,48 @@ export default function SettingsScreen() {
       />
 
       <Card style={styles.profile}>
-        <View style={styles.initials}>
-          <Text style={styles.initialsText}>{initials(session?.user.name ?? '')}</Text>
-        </View>
+        <Avatar uri={session?.user.avatarUrl} seed={session?.user.id} size={58} />
         <View style={styles.profileCopy}>
           <Text style={styles.profileName}>{session?.user.name}</Text>
           <Text style={styles.profileEmail}>{session?.user.email}</Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit profile"
+          hitSlop={8}
+          onPress={() => setEditingProfile(true)}
+          style={({ pressed }) => [styles.editProfileBtn, pressed && styles.pressed]}>
+          <MaterialCommunityIcons name="pencil-outline" size={18} color={colors.primary} />
+        </Pressable>
+      </Card>
+
+      <SectionTitle title="Account" />
+      <Card style={styles.group}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit username and profile photo"
+          onPress={() => setEditingProfile(true)}
+          style={({ pressed }) => [pressed && styles.pressed]}>
+          <SettingRow
+            icon="account-edit-outline"
+            label="Profile & photo"
+            value={session?.user.name}
+            right={<MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />}
+          />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Change password"
+          onPress={() => setChangingPassword(true)}
+          style={({ pressed }) => [pressed && styles.pressed]}>
+          <SettingRow
+            divider
+            icon="lock-reset"
+            label="Change password"
+            description="Update your login password"
+            right={<MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />}
+          />
+        </Pressable>
       </Card>
 
       <SectionTitle title="Device" meta={`Synced ${timeAgo(system.lastSyncAt, now)}`} />
@@ -244,6 +283,9 @@ export default function SettingsScreen() {
         onPress={() => confirmAction('Log out?', 'You will need to sign in again to monitor your garden.', 'Log out', signOut)}
         style={styles.logout}
       />
+
+      {editingProfile && <EditProfileSheet onClose={() => setEditingProfile(false)} />}
+      {changingPassword && <ChangePasswordSheet onClose={() => setChangingPassword(false)} />}
     </Screen>
   );
 }
@@ -255,19 +297,16 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     marginTop: spacing.xxl,
   },
-  initials: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  editProfileBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
-  initialsText: {
-    fontFamily: fonts.headingSemiBold,
-    fontSize: 20,
-    lineHeight: 26,
-    color: colors.white,
+  pressed: {
+    opacity: 0.78,
   },
   profileCopy: {
     flex: 1,

@@ -2,7 +2,7 @@ import { createContext, use, useEffect, useRef, useState, type PropsWithChildren
 
 import { api } from '@/services';
 import { loadRememberMe, loadSession, saveRememberMe, saveSession } from '@/services/session-storage';
-import type { AuthSession, SocialProvider } from '@/types/domain';
+import type { AuthSession, SocialProvider, UpdateProfileInput, User } from '@/types/domain';
 
 type AuthContextValue = {
   session: AuthSession | null;
@@ -12,6 +12,9 @@ type AuthContextValue = {
   signUp: (name: string, email: string, password: string) => Promise<void>;
   signInWithProvider: (provider: SocialProvider) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
+  updateProfile: (patch: UpdateProfileInput) => Promise<User>;
+  uploadAvatar: (base64: string, mimeType: 'image/jpeg' | 'image/png' | 'image/webp') => Promise<User>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -58,6 +61,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
     void saveSession(rememberMe ? next : null);
   };
 
+  const applyUser = (user: User): User => {
+    setSession((current) => {
+      if (!current) return current;
+      const next = { ...current, user };
+      api.setSession(next);
+      void saveSession(rememberSessionRef.current ? next : null);
+      return next;
+    });
+    return user;
+  };
+
   const value: AuthContextValue = {
     session,
     restoring,
@@ -73,6 +87,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     },
     signInWithProvider: async (provider) => begin(await api.signInWithProvider(provider), true),
     requestPasswordReset: (email) => api.requestPasswordReset(email),
+    updateProfile: async (patch) => applyUser(await api.updateProfile(patch)),
+    uploadAvatar: async (base64, mimeType) => applyUser(await api.uploadAvatar(base64, mimeType)),
+    changePassword: async (currentPassword, newPassword) => {
+      const next = await api.changePassword(currentPassword, newPassword);
+      begin(next, rememberSessionRef.current);
+    },
     signOut: async () => {
       try {
         await api.signOut();

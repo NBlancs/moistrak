@@ -1,20 +1,34 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 
 import { colors } from '@/theme';
+import { defaultSproutAvatar } from '@/utils/avatar';
 
-/** White circle with a gray silhouette, as in the Dashboard / History headers. */
-export function Avatar({ size = 52 }: { size?: number }) {
+type AvatarProps = {
+  uri?: string | null;
+  seed?: string;
+  size?: number;
+};
+
+/** Circular user avatar cached in memory and on disk via expo-image, defaulting to DiceBear Sprouts. */
+export function Avatar({ uri, seed = 'moistrak', size = 52 }: AvatarProps) {
+  const resolved = uri?.trim() ? uri : defaultSproutAvatar(seed);
   return (
     <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2 }]}>
-      <MaterialCommunityIcons name="account" size={size * 0.86} color="#B9B2AE" style={{ marginTop: size * 0.14 }} />
+      <Image
+        source={{ uri: resolved }}
+        cachePolicy="memory-disk"
+        contentFit="cover"
+        transition={150}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   circle: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

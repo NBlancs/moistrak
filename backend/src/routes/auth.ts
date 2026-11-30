@@ -5,8 +5,8 @@ import { rateLimit } from 'express-rate-limit';
 import type { AuthSession } from '../contract.ts';
 import { context, requireUser } from '../http/auth-middleware.ts';
 import { HttpError } from '../http/errors.ts';
-import { emailBody, loginBody, refreshBody, registerBody } from '../http/schemas.ts';
-import { GardenService } from '../services/garden.ts';
+import { changePasswordBody, emailBody, loginBody, profilePatchBody, refreshBody, registerBody, zonePhotoBody } from '../http/schemas.ts';
+import { defaultSproutAvatar, GardenService } from '../services/garden.ts';
 import type { Supabase } from '../supabase.ts';
 
 const SESSION_EXPIRED = 'Your session has expired. Please sign in again.';
@@ -82,13 +82,15 @@ export function authRoutes(
 
   async function toAuthSession(session: Session): Promise<AuthSession> {
     const garden = new GardenService(supabase.asUser(session.access_token), session.user.id, staleMs);
+    const profile = await garden.getProfile();
     const metadataName = typeof session.user.user_metadata?.name === 'string' ? session.user.user_metadata.name : null;
     const email = session.user.email ?? '';
     return {
       user: {
         id: session.user.id,
-        name: (await garden.getProfileName()) ?? metadataName ?? email.split('@')[0] ?? 'Gardener',
+        name: profile?.name ?? metadataName ?? email.split('@')[0] ?? 'Gardener',
         email,
+        avatarUrl: profile?.avatarUrl ?? defaultSproutAvatar(session.user.id),
       },
       token: session.access_token,
       refreshToken: session.refresh_token,
@@ -161,7 +163,59 @@ export function authRoutes(
 
   router.get('/auth/me', requireUser(supabase, staleMs), async (_req, res) => {
     const { user, garden } = context(res);
-    res.json({ id: user.id, name: (await garden.getProfileName()) ?? user.email.split('@')[0], email: user.email });
+    const profile = await garden.getProfile();
+    res.json({
+      id: user.id,
+      name: profile?.name ?? user.email.split('@')[0] ?? 'Gardener',
+      email: user.email,
+      avatarUrl: profile?.avatarUrl ?? defaultSproutAvatar(user.id),
+    });
+  });
+
+  router.patch('/auth/profile', requireUser(supabase, staleMs), async (req, res) => {
+    const { user, garden } = context(res);
+    const patch = profilePatchBody.parse(req.body);
+    const updated = await garden.updateProfile(patch);
+    res.json({
+      id: user.id,
+      name: updated.name,
+      email: user.email,
+      avatarUrl: updated.avatarUrl ?? defaultSproutAvatar(user.id),
+    });
+  });
+
+  router.post('/auth/avatar', requireUser(supabase, staleMs), async (req, res) => {
+    if (!supabase.admin) {
+      throw new HttpError(503, 'Uploading profile photos requires SUPABASE_SECRET_KEY on the server.');
+    }
+    const { user, garden } = context(res);
+    const { base64, mimeType } = zonePhotoBody.parse(req.body);
+    const url = await garden.uploadAvatarPhoto(supabase.admin, base64, mimeType);
+    const updated = await garden.updateProfile({ avatarUrl: url });
+    res.status(201).json({
+      id: user.id,
+      name: updated.name,
+      email: user.email,
+      avatarUrl: updated.avatarUrl ?? url,
+    });
+  });
+
+  router.post('/auth/password', requireUser(supabase, staleMs), async (req, res) => {
+    if (!supabase.admin) {
+      throw new HttpError(503, 'Changing passwords requires SUPABASE_SECRET_KEY on the server.');
+    }
+    const { user } = context(res);
+    const { currentPassword, newPassword } = changePasswordBody.parse(req.body);
+    const { error: verifyError } = await supabase.authClient().auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword,
+    });
+    if (verifyError) {
+      throw new HttpError(401, 'Current password is incorrect.');
+    }
+    const { error: updateError } = await supabase.admin.auth.admin.updateUserById(user.id, { password: newPassword });
+    if (updateError) throw authError(updateError, 'Could not update your password.');
+    res.json(await signIn(user.email, newPassword));
   });
 
   return router;

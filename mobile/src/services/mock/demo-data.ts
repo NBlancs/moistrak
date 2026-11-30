@@ -9,6 +9,7 @@ import type {
 } from '@/types/domain';
 
 import { PUMP_FLOW_L_PER_MIN } from './device-logic';
+import { defaultSproutAvatar } from '@/utils/avatar';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -17,6 +18,7 @@ export const DEMO_USER: User = {
   id: 'user-demo',
   name: 'Demo Gardener',
   email: 'demo@moistrak.app',
+  avatarUrl: defaultSproutAvatar('user-demo'),
 };
 
 type ZoneSeed = Omit<Zone, 'lastReadingAt' | 'pump' | 'lastWateredAt' | 'waterUsedTodayL'> & {

@@ -68,6 +68,10 @@ export type LiveState = {
   notifications: KnownNotificationRow[];
 };
 
+export function defaultSproutAvatar(seed: string): string {
+  return `https://api.dicebear.com/11.x/sprouts/png?seed=${encodeURIComponent(seed || 'moistrak')}`;
+}
+
 /**
  * Everything a signed-in user can read or change. `db` must be a client acting as that
  * user (see `Supabase.asUser`), so Postgres RLS scopes every query to their own garden.
@@ -85,9 +89,27 @@ export class GardenService {
     this.now = now;
   }
 
-  async getProfileName(): Promise<string | null> {
-    const { data } = await this.db.from('profiles').select('name').eq('id', this.userId).maybeSingle();
-    return data?.name ?? null;
+  async getProfile(): Promise<{ name: string; avatarUrl: string | null } | null> {
+    const { data } = await this.db.from('profiles').select('name, avatar_url').eq('id', this.userId).maybeSingle();
+    if (!data) return null;
+    return { name: data.name, avatarUrl: data.avatar_url ?? null };
+  }
+
+  async updateProfile(patch: { name?: string; avatarUrl?: string }): Promise<{ name: string; avatarUrl: string | null }> {
+    const update: Database['public']['Tables']['profiles']['Update'] = {
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.avatarUrl !== undefined ? { avatar_url: patch.avatarUrl } : {}),
+    };
+    const row = maybe<{ name: string; avatar_url: string | null }>(
+      await this.db
+        .from('profiles')
+        .update(update)
+        .eq('id', this.userId)
+        .select('name, avatar_url')
+        .maybeSingle(),
+    );
+    if (!row) throw new HttpError(404, 'Profile not found.');
+    return { name: row.name, avatarUrl: row.avatar_url ?? null };
   }
 
   async getSnapshot(): Promise<MonitoringSnapshot> {
@@ -205,6 +227,20 @@ export class GardenService {
   }
 
   async uploadZonePhoto(admin: Db, base64: string, mimeType: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<string> {
+    return this.uploadPublicPhoto(admin, this.userId, 20, base64, mimeType);
+  }
+
+  async uploadAvatarPhoto(admin: Db, base64: string, mimeType: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<string> {
+    return this.uploadPublicPhoto(admin, `avatars/${this.userId}`, 20, base64, mimeType);
+  }
+
+  private async uploadPublicPhoto(
+    admin: Db,
+    folder: string,
+    maxFiles: number,
+    base64: string,
+    mimeType: 'image/jpeg' | 'image/png' | 'image/webp',
+  ): Promise<string> {
     const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const;
     const clean = base64.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
     let binary: string;
@@ -219,19 +255,18 @@ export class GardenService {
       throw new HttpError(400, 'Photo must be between 1 byte and 3 MB.');
     }
 
-    const MAX_PHOTOS_PER_USER = 20;
     const { data: existingPhotos, error: listError } = await admin.storage
       .from('plant-photos')
-      .list(this.userId, { limit: MAX_PHOTOS_PER_USER + 1 });
+      .list(folder, { limit: maxFiles + 1 });
     if (listError) {
       console.error('[storage] photo quota check failed:', listError);
       throw new HttpError(500, 'Could not verify photo storage quota.');
     }
-    if ((existingPhotos?.length ?? 0) >= MAX_PHOTOS_PER_USER) {
-      throw new HttpError(429, `Photo upload limit reached (${MAX_PHOTOS_PER_USER} photos per account).`);
+    if ((existingPhotos?.length ?? 0) >= maxFiles) {
+      throw new HttpError(429, `Photo upload limit reached (${maxFiles} photos per account).`);
     }
 
-    const path = `${this.userId}/${crypto.randomUUID()}.${extMap[mimeType]}`;
+    const path = `${folder}/${crypto.randomUUID()}.${extMap[mimeType]}`;
     const body = typeof Blob !== 'undefined' ? new Blob([bytes], { type: mimeType }) : bytes;
     const { error } = await admin.storage.from('plant-photos').upload(path, body, {
       contentType: mimeType,
@@ -239,7 +274,7 @@ export class GardenService {
     });
     if (error) {
       console.error('[storage] photo upload failed:', error);
-      throw new HttpError(500, 'Could not store the plant photo.');
+      throw new HttpError(500, 'Could not store the photo.');
     }
 
     const { data } = admin.storage.from('plant-photos').getPublicUrl(path);

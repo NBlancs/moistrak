@@ -5,6 +5,7 @@ import { ApiError, type MoistrakApi } from '../api';
 import { createDemoSnapshot, DEMO_USER } from './demo-data';
 import { computeEffectiveThreshold } from './device-logic';
 import { DeviceSimulator } from './device-simulator';
+import { defaultSproutAvatar } from '@/utils/avatar';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -36,7 +37,8 @@ export function createMockApi(): MoistrakApi {
 
     async signUp(name, email) {
       await wait(900);
-      return demoSession({ id: `user-${Date.now()}`, name: name.trim(), email: email.trim().toLowerCase() });
+      const id = `user-${Date.now()}`;
+      return demoSession({ id, name: name.trim(), email: email.trim().toLowerCase(), avatarUrl: defaultSproutAvatar(id) });
     },
 
     async signInWithProvider() {
@@ -46,6 +48,24 @@ export function createMockApi(): MoistrakApi {
 
     async requestPasswordReset() {
       await wait(600);
+    },
+
+    async updateProfile(patch) {
+      await wait(400);
+      if (patch.name !== undefined) DEMO_USER.name = patch.name.trim();
+      if (patch.avatarUrl !== undefined) DEMO_USER.avatarUrl = patch.avatarUrl;
+      return { ...DEMO_USER };
+    },
+
+    async uploadAvatar(base64, mimeType) {
+      await wait(300);
+      DEMO_USER.avatarUrl = `data:${mimeType};base64,${base64}`;
+      return { ...DEMO_USER };
+    },
+
+    async changePassword() {
+      await wait(400);
+      return demoSession();
     },
 
     async signOut() {

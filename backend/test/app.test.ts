@@ -47,6 +47,9 @@ describe('HTTP contract', () => {
     ['post', '/api/notifications/read'],
     ['post', '/api/demo/device'],
     ['post', '/api/device/sync'],
+    ['patch', '/api/auth/profile'],
+    ['post', '/api/auth/avatar'],
+    ['post', '/api/auth/password'],
   ] as const)('%s %s requires a signed-in user', async (method, path) => {
     const response = await request(app)[method](path).send({});
     expect(response.status).toBe(401);
