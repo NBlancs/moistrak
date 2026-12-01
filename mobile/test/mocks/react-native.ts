@@ -17,6 +17,10 @@ export const Linking = {
   openURL: async () => true,
 };
 
+export const Keyboard = {
+  addListener: () => ({ remove: () => {} }),
+};
+
 export const StyleSheet = {
   create: <T extends Record<string, unknown>>(styles: T): T => styles,
   absoluteFill: {},

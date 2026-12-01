@@ -3,18 +3,9 @@ import Slider from '@react-native-community/slider';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { BottomSheetModal } from '@/components/ui/bottom-sheet-modal';
 import { Button } from '@/components/ui/button';
 import { ChipRow } from '@/components/ui/chip-row';
 import { StatusChip } from '@/components/ui/status-chip';
@@ -39,7 +30,6 @@ type ZoneFormSheetProps = {
 /** Bottom sheet for "+ Add zone" and editing an existing zone. Mount only while open. */
 export function ZoneFormSheet({ zone, onClose, onSaved }: ZoneFormSheetProps) {
   const isEdit = Boolean(zone);
-  const insets = useSafeAreaInsets();
   const { zones, system, settings, addZone, updateZone, uploadZonePhoto } = useMoistrak();
   const usedChannels = zones.filter((item) => item.id !== zone?.id).map((item) => item.sensorChannel);
   const liveChannels = system?.liveChannels ?? [];
@@ -149,15 +139,10 @@ export function ZoneFormSheet({ zone, onClose, onSaved }: ZoneFormSheetProps) {
         : 'Waiting for sensor heartbeat';
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close zone form" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
-          <View style={styles.handle} />
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-            <Text style={styles.title} accessibilityRole="header">
-              {isEdit ? 'Edit zone' : 'Add zone'}
-            </Text>
+    <BottomSheetModal onClose={onClose}>
+      <Text style={styles.title} accessibilityRole="header">
+        {isEdit ? 'Edit zone' : 'Add zone'}
+      </Text>
 
             {system && (
               <View style={styles.deviceBox}>
@@ -294,20 +279,17 @@ export function ZoneFormSheet({ zone, onClose, onSaved }: ZoneFormSheetProps) {
 
             {!!error && <Text style={styles.error}>{error}</Text>}
 
-            <View style={styles.actions}>
-              <Button title="Cancel" variant="secondary" onPress={onClose} style={styles.action} />
-              <Button
-                title={isEdit ? 'Save changes' : 'Add zone'}
-                loading={saving}
-                disabled={uploadingPhoto}
-                onPress={submit}
-                style={styles.action}
-              />
-            </View>
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      <View style={styles.actions}>
+        <Button title="Cancel" variant="secondary" onPress={onClose} style={styles.action} />
+        <Button
+          title={isEdit ? 'Save changes' : 'Add zone'}
+          loading={saving}
+          disabled={uploadingPhoto}
+          onPress={submit}
+          style={styles.action}
+        />
+      </View>
+    </BottomSheetModal>
   );
 }
 
@@ -317,29 +299,6 @@ export function AddZoneSheet({ onClose, onCreated }: { onClose: () => void; onCr
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: colors.overlay,
-  },
-  sheet: {
-    maxHeight: '90%',
-    backgroundColor: colors.white,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    paddingTop: spacing.md,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 48,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#D0D0D0',
-  },
-  content: {
-    padding: spacing.xl,
-    gap: spacing.md,
-  },
   title: {
     fontFamily: fonts.heading,
     fontSize: 26,

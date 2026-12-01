@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Logo } from '@/components/logo';
 import { Text } from '@/components/ui/text';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { colors, fonts, spacing } from '@/theme';
 
 type AuthScreenProps = PropsWithChildren<{
@@ -16,17 +17,20 @@ type AuthScreenProps = PropsWithChildren<{
 export function AuthScreen({ title, decorations, children }: AuthScreenProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const keyboardHeight = useKeyboardHeight();
   const logoTop = Math.max(insets.top + spacing.xxl, width * 0.37);
   const titleGap = Math.min(110, Math.max(36, height * 0.1));
+  const extraAndroidKb = Platform.OS === 'android' ? keyboardHeight : 0;
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         bounces={false}
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={[styles.scroll, { minHeight: height }]}>
         {decorations}
-        <View style={[styles.content, { paddingTop: logoTop, paddingBottom: insets.bottom + 96 }]}>
+        <View style={[styles.content, { paddingTop: logoTop, paddingBottom: insets.bottom + 96 + extraAndroidKb }]}>
           <View style={styles.logo}>
             <Logo width={140} />
           </View>
