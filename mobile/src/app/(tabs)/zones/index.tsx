@@ -9,26 +9,31 @@ import { SectionTitle } from '@/components/ui/section-title';
 import { StatusChip } from '@/components/ui/status-chip';
 import { Text } from '@/components/ui/text';
 import { AddZoneSheet, ZoneFormSheet } from '@/components/zones/add-zone-sheet';
+import { DraggableZoneList } from '@/components/zones/draggable-zone-list';
 import { SystemStatusCard } from '@/components/zones/system-status-card';
-import { ZoneCard } from '@/components/zones/zone-card';
 import { PLANT_IMAGES } from '@/constants/plant-images';
 import { useNow } from '@/hooks/use-now';
 import { errorMessage } from '@/services';
 import { useMoistrak } from '@/store/moistrak-provider';
 import { colors, fonts, spacing } from '@/theme';
-import type { Zone } from '@/types/domain';
+import type { Zone, ZoneId } from '@/types/domain';
 import { confirmAction, showAlert } from '@/utils/alert';
 import { getZoneCondition } from '@/utils/moisture';
 
 /** Figma 5 — Zone Monitor (Plants tab). */
 export default function ZoneMonitorScreen() {
-  const { zones, system, deleteZone } = useMoistrak();
+  const { zones, system, deleteZone, reorderZones } = useMoistrak();
   const now = useNow(30_000);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Zone | null>(null);
+  const [dragging, setDragging] = useState(false);
   const needsWater = zones.filter((zone) => getZoneCondition(zone) === 'below_threshold').length;
 
   const openZone = (id: string) => router.push({ pathname: '/zones/[id]', params: { id } });
+
+  const handleReorder = (zoneIds: ZoneId[]) => {
+    reorderZones(zoneIds).catch((error) => showAlert('Could not reorder zones', errorMessage(error)));
+  };
 
   const confirmDelete = (zone: Zone) => {
     confirmAction(
@@ -42,7 +47,7 @@ export default function ZoneMonitorScreen() {
   };
 
   return (
-    <Screen refreshable>
+    <Screen refreshable scrollEnabled={!dragging}>
       <PageHeader
         title="Zone Monitor"
         eyebrow={`${zones.length} active ${zones.length === 1 ? 'zone' : 'zones'}`}
@@ -59,6 +64,7 @@ export default function ZoneMonitorScreen() {
       <SectionTitle
         first
         title="All zones"
+        meta={zones.length > 1 ? 'Hold & drag to reorder' : undefined}
         action={
           <Pressable
             accessibilityRole="button"
@@ -72,24 +78,25 @@ export default function ZoneMonitorScreen() {
         }
       />
 
-      <View style={styles.list}>
-        {zones.map((zone) => (
-          <ZoneCard
-            key={zone.id}
-            zone={zone}
-            now={now}
-            liveChannel={Boolean(!system?.simulated && system?.liveChannels.includes(zone.sensorChannel))}
-            onPress={() => openZone(zone.id)}
-            onEdit={() => setEditing(zone)}
-            onDelete={() => confirmDelete(zone)}
-          />
-        ))}
-        {zones.length === 0 && (
+      {zones.length > 0 ? (
+        <DraggableZoneList
+          zones={zones}
+          now={now}
+          liveChannels={system?.liveChannels ?? []}
+          simulated={system?.simulated ?? true}
+          onPressZone={(zone) => openZone(zone.id)}
+          onEditZone={(zone) => setEditing(zone)}
+          onDeleteZone={confirmDelete}
+          onReorder={handleReorder}
+          onDraggingChange={setDragging}
+        />
+      ) : (
+        <View style={styles.list}>
           <Text variant="caption" style={styles.empty}>
             No zones yet. Tap “Add zone” to connect your first soil sensor.
           </Text>
-        )}
-      </View>
+        </View>
+      )}
 
       <SectionTitle title="System status" meta={system?.online ? `${system.wifi.ssid} · ${system.ipAddress}` : 'Offline'} />
       {system && <SystemStatusCard system={system} />}

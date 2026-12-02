@@ -27,6 +27,7 @@ type Action =
   | { type: 'failed'; error: string }
   | { type: 'live'; event: LiveEvent }
   | { type: 'zone'; zone: Zone }
+  | { type: 'zones'; zones: Zone[] }
   | { type: 'deleteZone'; zoneId: ZoneId }
   | { type: 'settings'; settings: AppSettings }
   | { type: 'simulated'; simulated: boolean }
@@ -100,6 +101,8 @@ function reducer(state: State, action: Action): State {
       return { ...state, data: applyLiveEvent(data, action.event) };
     case 'zone':
       return { ...state, data: upsertZone(data, action.zone) };
+    case 'zones':
+      return { ...state, data: { ...data, zones: action.zones } };
     case 'deleteZone': {
       const nextTrends = { ...data.trends };
       delete nextTrends[action.zoneId];
@@ -144,6 +147,7 @@ type MoistrakContextValue = {
   addZone: (input: NewZoneInput) => Promise<Zone>;
   updateZone: (zoneId: ZoneId, input: UpdateZoneInput) => Promise<Zone>;
   deleteZone: (zoneId: ZoneId) => Promise<void>;
+  reorderZones: (zoneIds: ZoneId[]) => Promise<void>;
   uploadZonePhoto: (base64: string, mimeType: 'image/jpeg' | 'image/png' | 'image/webp') => Promise<string>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   markNotificationsRead: (ids?: string[]) => void;
@@ -239,6 +243,33 @@ export function MoistrakProvider({ enabled, children }: PropsWithChildren<{ enab
     deleteZone: async (zoneId) => {
       await api.deleteZone(zoneId);
       dispatch({ type: 'deleteZone', zoneId });
+    },
+
+    reorderZones: async (zoneIds) => {
+      if (!data) return;
+      const previous = data.zones;
+      const byId = new Map(previous.map((item) => [item.id, item]));
+      const nextZones: Zone[] = [];
+      const seen = new Set<string>();
+      for (const id of zoneIds) {
+        const found = byId.get(id);
+        if (found && !seen.has(id)) {
+          seen.add(id);
+          nextZones.push(found);
+        }
+      }
+      for (const zone of previous) {
+        if (!seen.has(zone.id)) nextZones.push(zone);
+      }
+      const optimistic = nextZones.map((zone, index) => ({ ...zone, label: `Zone ${index + 1}` }));
+      dispatch({ type: 'zones', zones: optimistic });
+      try {
+        const saved = await api.reorderZones(optimistic.map((zone) => zone.id));
+        dispatch({ type: 'zones', zones: saved });
+      } catch (error) {
+        dispatch({ type: 'zones', zones: previous });
+        throw error;
+      }
     },
 
     uploadZonePhoto: (base64, mimeType) => api.uploadZonePhoto(base64, mimeType),

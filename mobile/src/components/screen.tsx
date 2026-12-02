@@ -13,6 +13,8 @@ type ScreenProps = PropsWithChildren<{
   refreshable?: boolean;
   /** Set to false when the screen renders its own list (e.g. FlatList). */
   scroll?: boolean;
+  /** Temporarily disables scrolling (e.g. while dragging a card to reorder). */
+  scrollEnabled?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
 }>;
 
@@ -20,7 +22,7 @@ type ScreenProps = PropsWithChildren<{
  * White tab screen with the offline banner and room for the floating tab bar.
  * Start the content with a `PageHeader`, which handles the top inset.
  */
-export function Screen({ refreshable = false, scroll = true, contentStyle, children }: ScreenProps) {
+export function Screen({ refreshable = false, scroll = true, scrollEnabled = true, contentStyle, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const tabBarInset = useTabBarInset();
   const { status, reload } = useMoistrak();
@@ -30,6 +32,7 @@ export function Screen({ refreshable = false, scroll = true, contentStyle, child
       <OfflineBanner topInset={insets.top} />
       {scroll ? (
         <ScrollView
+          scrollEnabled={scrollEnabled}
           contentContainerStyle={[styles.content, { paddingBottom: tabBarInset + spacing.xxl }, contentStyle]}
           refreshControl={
             refreshable ? (

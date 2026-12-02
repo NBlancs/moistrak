@@ -12,6 +12,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppUpdatePrompt } from '@/components/updates/AppUpdatePrompt';
 import { AuthProvider, useAuth } from '@/store/auth-provider';
@@ -34,10 +35,12 @@ export default function RootLayout() {
   });
 
   return (
-    <AuthProvider>
-      <StatusBar style="dark" />
-      <RootNavigator fontsReady={fontsLoaded || !!fontError} />
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <StatusBar style="dark" />
+        <RootNavigator fontsReady={fontsLoaded || !!fontError} />
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }
 

@@ -56,6 +56,7 @@ export interface MoistrakApi {
   createZone(input: NewZoneInput): Promise<Zone>;
   updateZone(zoneId: ZoneId, input: UpdateZoneInput): Promise<Zone>;
   deleteZone(zoneId: ZoneId): Promise<void>;
+  reorderZones(zoneIds: ZoneId[]): Promise<Zone[]>;
   uploadZonePhoto(base64: string, mimeType: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<string>;
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   /** Marks the given notifications (or all, when omitted) as read. */

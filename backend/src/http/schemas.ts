@@ -82,6 +82,10 @@ export const zonePhotoBody = z.object({
   mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp'], { error: 'Only JPEG, PNG, or WebP images are supported.' }),
 });
 
+export const reorderZonesBody = z.object({
+  zoneIds: z.array(z.uuid({ error: 'Invalid zone ID.' })).min(1).max(32),
+});
+
 export const settingsBody = z
   .object({
     dynamicThreshold: z.boolean(),

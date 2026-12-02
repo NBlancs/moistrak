@@ -183,6 +183,26 @@ export function createMockApi(): MoistrakApi {
       data.zones = data.zones.filter((item) => item.id !== zoneId);
     },
 
+    async reorderZones(zoneIds) {
+      await wait(250);
+      const data = getDb();
+      const byId = new Map(data.zones.map((item) => [item.id, item]));
+      const ordered: Zone[] = [];
+      const seen = new Set<string>();
+      for (const id of zoneIds) {
+        const found = byId.get(id);
+        if (found && !seen.has(id)) {
+          seen.add(id);
+          ordered.push(found);
+        }
+      }
+      for (const zone of data.zones) {
+        if (!seen.has(zone.id)) ordered.push(zone);
+      }
+      data.zones = ordered.map((zone, index) => ({ ...zone, label: `Zone ${index + 1}` }));
+      return clone(data.zones);
+    },
+
     async uploadZonePhoto(base64, mimeType) {
       await wait(250);
       return `data:${mimeType};base64,${base64}`;

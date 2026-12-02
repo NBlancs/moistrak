@@ -277,6 +277,7 @@ export function createHttpApi({ servers, livePollMs, demoControls }: Options): M
     updateZone: (zoneId, input: UpdateZoneInput) =>
       request<Zone>(`/zones/${zoneId}`, { method: 'PATCH', body: JSON.stringify(input) }),
     deleteZone: (zoneId) => request<void>(`/zones/${zoneId}`, { method: 'DELETE' }),
+    reorderZones: (zoneIds) => request<Zone[]>('/zones/reorder', { method: 'PUT', body: JSON.stringify({ zoneIds }) }),
     uploadZonePhoto: async (base64, mimeType) => {
       const { url } = await post<{ url: string }>('/zones/photo', { base64, mimeType });
       return url;

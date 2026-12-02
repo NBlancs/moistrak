@@ -226,6 +226,66 @@ export class GardenService {
     if (!row) throw new HttpError(404, 'Zone not found.');
   }
 
+  /**
+   * Reorders the user's zones safely under the unique (device_id, position) constraint
+   * using a two-phase position update scoped strictly to `this.userId`.
+   */
+  async reorderZones(admin: Db, zoneIds: string[]): Promise<Zone[]> {
+    const existing = rows(
+      await admin
+        .from('zones')
+        .select(ZONE_COLUMNS)
+        .eq('user_id', this.userId)
+        .order('position'),
+    );
+    if (existing.length === 0) return [];
+
+    const byId = new Map(existing.map((zone) => [zone.id, zone]));
+    const orderedIds: string[] = [];
+    const seen = new Set<string>();
+    for (const id of zoneIds) {
+      if (byId.has(id) && !seen.has(id)) {
+        seen.add(id);
+        orderedIds.push(id);
+      }
+    }
+    for (const zone of existing) {
+      if (!seen.has(zone.id)) orderedIds.push(zone.id);
+    }
+
+    const unchanged = existing.every((zone, index) => zone.id === orderedIds[index] && zone.position === index + 1);
+    if (unchanged) return existing.map(toZone);
+
+    // Phase 1: move to non-conflicting temporary positions (> 0, within smallint).
+    for (let index = 0; index < orderedIds.length; index += 1) {
+      const { error } = await admin
+        .from('zones')
+        .update({ position: 1000 + index + 1 })
+        .eq('id', orderedIds[index])
+        .eq('user_id', this.userId);
+      if (error) throw fromDatabaseError(error);
+    }
+
+    // Phase 2: assign final sequential positions 1..N (Postgres updates generated `label`).
+    for (let index = 0; index < orderedIds.length; index += 1) {
+      const { error } = await admin
+        .from('zones')
+        .update({ position: index + 1 })
+        .eq('id', orderedIds[index])
+        .eq('user_id', this.userId);
+      if (error) throw fromDatabaseError(error);
+    }
+
+    const updated = rows(
+      await admin
+        .from('zones')
+        .select(ZONE_COLUMNS)
+        .eq('user_id', this.userId)
+        .order('position'),
+    );
+    return updated.map(toZone);
+  }
+
   async uploadZonePhoto(admin: Db, base64: string, mimeType: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<string> {
     return this.uploadPublicPhoto(admin, this.userId, 20, base64, mimeType);
   }
