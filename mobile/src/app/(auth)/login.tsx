@@ -34,8 +34,9 @@ export default function LoginScreen() {
     loadRememberMe().then((pref) => {
       if (cancelled) return;
       setRememberMe(pref.enabled);
-      if (pref.enabled && pref.email) {
-        setEmail((current) => current || pref.email);
+      if (pref.enabled) {
+        if (pref.email) setEmail((current) => current || pref.email);
+        if (pref.password) setPassword((current) => current || pref.password);
       }
     });
     return () => {

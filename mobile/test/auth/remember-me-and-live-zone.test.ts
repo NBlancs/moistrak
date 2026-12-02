@@ -7,8 +7,8 @@ import { defaultSproutAvatar, randomSproutAvatar } from '@/utils/avatar';
 import { isLiveEsp32Zone, pickDashboardZone } from '@/utils/moisture';
 
 describe('Remember Me & session persistence', () => {
-  it('defaults Remember Me to enabled and persists email + session cleanly', async () => {
-    expect(await loadRememberMe()).toEqual({ enabled: true, email: '' });
+  it('defaults Remember Me to enabled and persists email, password, and session cleanly', async () => {
+    expect(await loadRememberMe()).toEqual({ enabled: true, email: '', password: '' });
 
     const session = {
       user: { id: 'u1', name: 'Demo', email: 'demo@moistrak.app', avatarUrl: defaultSproutAvatar('u1') },
@@ -17,15 +17,15 @@ describe('Remember Me & session persistence', () => {
       expiresAt: 9999999999,
     };
 
-    await saveRememberMe({ enabled: true, email: 'demo@moistrak.app' });
+    await saveRememberMe({ enabled: true, email: 'demo@moistrak.app', password: 'secret-password' });
     await saveSession(session);
 
-    expect(await loadRememberMe()).toEqual({ enabled: true, email: 'demo@moistrak.app' });
+    expect(await loadRememberMe()).toEqual({ enabled: true, email: 'demo@moistrak.app', password: 'secret-password' });
     expect(await loadSession()).toEqual(session);
 
-    await saveRememberMe({ enabled: false, email: '' });
+    await saveRememberMe({ enabled: false, email: '', password: '' });
     await saveSession(null);
-    expect(await loadRememberMe()).toEqual({ enabled: false, email: '' });
+    expect(await loadRememberMe()).toEqual({ enabled: false, email: '', password: '' });
     expect(await loadSession()).toBeNull();
   });
 });

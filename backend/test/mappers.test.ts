@@ -28,6 +28,18 @@ describe('toZone', () => {
     expect(zone.label).toBe('Zone 4');
     expect(zone.image).toBe('seedlings');
   });
+
+  it('preserves zero NPK and acidic pH readings without falling back to defaults', () => {
+    const zone = toZone(zoneRow({ moisture: 0, temperature: 31.8, ph: 3.26, nitrogen: 0, phosphorus: 0, potassium: 0 }));
+    expect(zone).toMatchObject({
+      moisture: 0,
+      temperature: 31.8,
+      ph: 3.26,
+      nitrogen: 0,
+      phosphorus: 0,
+      potassium: 0,
+    });
+  });
 });
 
 describe('buildTrends', () => {

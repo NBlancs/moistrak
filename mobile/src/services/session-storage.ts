@@ -9,9 +9,10 @@ const REMEMBER_KEY = 'moistrak.remember_me';
 export type RememberMePreference = {
   enabled: boolean;
   email: string;
+  password: string;
 };
 
-const DEFAULT_REMEMBER: RememberMePreference = { enabled: true, email: '' };
+const DEFAULT_REMEMBER: RememberMePreference = { enabled: true, email: '', password: '' };
 
 async function readItem(key: string): Promise<string | null> {
   if (Platform.OS === 'web') return globalThis.localStorage?.getItem(key) ?? null;
@@ -56,6 +57,7 @@ export async function loadRememberMe(): Promise<RememberMePreference> {
     return {
       enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : true,
       email: typeof parsed.email === 'string' ? parsed.email : '',
+      password: typeof parsed.password === 'string' ? parsed.password : '',
     };
   } catch {
     return DEFAULT_REMEMBER;

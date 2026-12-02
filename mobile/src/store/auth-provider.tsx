@@ -77,12 +77,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
     restoring,
     signIn: async (email, password, rememberMe = true) => {
       const next = await api.signIn(email, password);
-      void saveRememberMe({ enabled: rememberMe, email: rememberMe ? email.trim() : '' });
+      void saveRememberMe({
+        enabled: rememberMe,
+        email: rememberMe ? email.trim() : '',
+        password: rememberMe ? password : '',
+      });
       begin(next, rememberMe);
     },
     signUp: async (name, email, password) => {
       const next = await api.signUp(name, email, password);
-      void saveRememberMe({ enabled: true, email: email.trim() });
+      void saveRememberMe({ enabled: true, email: email.trim(), password });
       begin(next, true);
     },
     signInWithProvider: async (provider) => begin(await api.signInWithProvider(provider), true),
@@ -91,6 +95,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
     uploadAvatar: async (base64, mimeType) => applyUser(await api.uploadAvatar(base64, mimeType)),
     changePassword: async (currentPassword, newPassword) => {
       const next = await api.changePassword(currentPassword, newPassword);
+      if (rememberSessionRef.current) {
+        void saveRememberMe({ enabled: true, email: next.user.email, password: newPassword });
+      }
       begin(next, rememberSessionRef.current);
     },
     signOut: async () => {
