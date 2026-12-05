@@ -35,6 +35,7 @@ export type ZoneRow = Pick<
   | 'pump_since'
   | 'last_watered_at'
   | 'water_used_today_l'
+  | 'flow_rate_lpm'
   | 'updated_at'
 >;
 export type DeviceRow = Pick<
@@ -70,6 +71,8 @@ export type SettingsRow = Pick<
   Tables<'user_settings'>,
   | 'dynamic_threshold'
   | 'default_threshold'
+  | 'irrigation_mode'
+  | 'manual_pump_on'
   | 'notify_irrigation'
   | 'notify_low_moisture'
   | 'notify_high_temperature'
@@ -88,14 +91,14 @@ const NOTIFICATION_KINDS: readonly NotificationKind[] = [
 ];
 
 export const ZONE_COLUMNS =
-  'id, label, position, name, plant, image, sensor_channel, moisture, temperature, ph, nitrogen, phosphorus, potassium, last_reading_at, base_threshold, effective_threshold, pump_state, pump_since, last_watered_at, water_used_today_l, updated_at';
+  'id, label, position, name, plant, image, sensor_channel, moisture, temperature, ph, nitrogen, phosphorus, potassium, last_reading_at, base_threshold, effective_threshold, pump_state, pump_since, last_watered_at, water_used_today_l, flow_rate_lpm, updated_at';
 export const DEVICE_COLUMNS =
   'id, name, online, last_seen_at, updated_at, wifi_ssid, wifi_rssi, ip_address, firmware_version, demo_offline, simulated, live_channels';
 export const EVENT_COLUMNS =
   'id, record_no, zone_id, zone_name, started_at, ended_at, duration_sec, water_used_l, moisture_before, moisture_after';
 export const NOTIFICATION_COLUMNS = 'id, kind, title, message, zone_id, created_at, read_at';
 export const SETTINGS_COLUMNS =
-  'dynamic_threshold, default_threshold, notify_irrigation, notify_low_moisture, notify_high_temperature, notify_connectivity';
+  'dynamic_threshold, default_threshold, irrigation_mode, manual_pump_on, notify_irrigation, notify_low_moisture, notify_high_temperature, notify_connectivity';
 
 const HOUR_MS = 60 * 60 * 1000;
 const TREND_POINTS = 6;
@@ -129,6 +132,7 @@ export function toZone(row: ZoneRow): Zone {
     pump: { state: row.pump_state === 'running' ? 'running' : ('idle' satisfies PumpState), since: iso(row.pump_since) },
     lastWateredAt: iso(row.last_watered_at),
     waterUsedTodayL: num(row.water_used_today_l),
+    flowRateLpm: num(row.flow_rate_lpm ?? 0),
   };
 }
 
@@ -168,6 +172,8 @@ export function toSettings(row: SettingsRow): AppSettings {
   return {
     dynamicThreshold: row.dynamic_threshold,
     defaultThreshold: row.default_threshold,
+    irrigationMode: row.irrigation_mode === 'manual' ? 'manual' : 'auto',
+    manualPumpOn: Boolean(row.manual_pump_on),
     notifications: {
       irrigation: row.notify_irrigation,
       lowMoisture: row.notify_low_moisture,
@@ -187,6 +193,13 @@ export function toSettingsPatch(patch: SettingsPatch): Partial<SettingsRow> {
   const row: Partial<SettingsRow> = {};
   if (patch.dynamicThreshold !== undefined) row.dynamic_threshold = patch.dynamicThreshold;
   if (patch.defaultThreshold !== undefined) row.default_threshold = patch.defaultThreshold;
+  if (patch.irrigationMode !== undefined) {
+    row.irrigation_mode = patch.irrigationMode;
+    if (patch.irrigationMode === 'auto' && patch.manualPumpOn === undefined) {
+      row.manual_pump_on = false;
+    }
+  }
+  if (patch.manualPumpOn !== undefined) row.manual_pump_on = patch.manualPumpOn;
   const n = patch.notifications;
   if (n?.irrigation !== undefined) row.notify_irrigation = n.irrigation;
   if (n?.lowMoisture !== undefined) row.notify_low_moisture = n.lowMoisture;

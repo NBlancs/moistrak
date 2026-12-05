@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { computeEffectiveThreshold } from '@/services/mock/device-logic';
 import { createDemoSnapshot } from '@/services/mock/demo-data';
-import { formatNutrient, formatPh, formatTemperature } from '@/utils/format';
+import { createMockApi } from '@/services/mock/mock-api';
+import { formatFlowRate, formatNutrient, formatPh, formatTemperature } from '@/utils/format';
 import { getNutrientStatus, getPhStatus, getTemperatureStatus } from '@/utils/moisture';
 
 describe('NPK, Soil pH & Temperature formatting', () => {
@@ -63,6 +64,22 @@ describe('NPK, Soil pH & Temperature formatting', () => {
       expect(zone.nitrogen).toBeGreaterThanOrEqual(0);
       expect(zone.phosphorus).toBeGreaterThanOrEqual(0);
       expect(zone.potassium).toBeGreaterThanOrEqual(0);
+      expect(zone.flowRateLpm).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('formats water flow rate and toggles Automatic / Manual pump mode cleanly', async () => {
+    expect(formatFlowRate(0)).toBe('0.0 L/min');
+    expect(formatFlowRate(2.46)).toBe('2.5 L/min');
+    expect(formatFlowRate(Number.NaN)).toBe('—');
+
+    const mock = createMockApi();
+    const manualOn = await mock.updateSettings({ irrigationMode: 'manual', manualPumpOn: true });
+    expect(manualOn.irrigationMode).toBe('manual');
+    expect(manualOn.manualPumpOn).toBe(true);
+
+    const backToAuto = await mock.updateSettings({ irrigationMode: 'auto' });
+    expect(backToAuto.irrigationMode).toBe('auto');
+    expect(backToAuto.manualPumpOn).toBe(false);
   });
 });

@@ -113,6 +113,7 @@ export type Database = {
       };
       sensor_readings: {
         Row: {
+          flow_rate_lpm: number | null;
           id: number;
           moisture: number;
           nitrogen: number | null;
@@ -125,6 +126,7 @@ export type Database = {
           zone_id: string;
         };
         Insert: {
+          flow_rate_lpm?: number | null;
           id?: never;
           moisture: number;
           nitrogen?: number | null;
@@ -137,6 +139,7 @@ export type Database = {
           zone_id: string;
         };
         Update: {
+          flow_rate_lpm?: number | null;
           id?: never;
           moisture?: number;
           nitrogen?: number | null;
@@ -154,6 +157,8 @@ export type Database = {
         Row: {
           default_threshold: number;
           dynamic_threshold: boolean;
+          irrigation_mode: string;
+          manual_pump_on: boolean;
           notify_connectivity: boolean;
           notify_high_temperature: boolean;
           notify_irrigation: boolean;
@@ -164,6 +169,8 @@ export type Database = {
         Insert: {
           default_threshold?: number;
           dynamic_threshold?: boolean;
+          irrigation_mode?: string;
+          manual_pump_on?: boolean;
           notify_connectivity?: boolean;
           notify_high_temperature?: boolean;
           notify_irrigation?: boolean;
@@ -174,6 +181,8 @@ export type Database = {
         Update: {
           default_threshold?: number;
           dynamic_threshold?: boolean;
+          irrigation_mode?: string;
+          manual_pump_on?: boolean;
           notify_connectivity?: boolean;
           notify_high_temperature?: boolean;
           notify_irrigation?: boolean;
@@ -234,6 +243,7 @@ export type Database = {
           created_at: string;
           device_id: string;
           effective_threshold: number;
+          flow_rate_lpm: number;
           id: string;
           image: string;
           label: string | null;
@@ -260,6 +270,7 @@ export type Database = {
           created_at?: string;
           device_id: string;
           effective_threshold: number;
+          flow_rate_lpm?: number;
           id?: string;
           image: string;
           label?: string | null;
@@ -286,6 +297,7 @@ export type Database = {
           created_at?: string;
           device_id?: string;
           effective_threshold?: number;
+          flow_rate_lpm?: number;
           id?: string;
           image?: string;
           label?: string | null;

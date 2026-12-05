@@ -84,5 +84,13 @@ describe('toNotification / toSettingsPatch', () => {
       dynamic_threshold: true,
       default_threshold: 45,
     });
+    expect(toSettingsPatch({ irrigationMode: 'manual', manualPumpOn: true })).toEqual({
+      irrigation_mode: 'manual',
+      manual_pump_on: true,
+    });
+    expect(toSettingsPatch({ irrigationMode: 'auto' })).toEqual({
+      irrigation_mode: 'auto',
+      manual_pump_on: false,
+    });
   });
 });

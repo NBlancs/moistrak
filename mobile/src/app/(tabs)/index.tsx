@@ -21,7 +21,7 @@ import { useAuth } from '@/store/auth-provider';
 import { useMoistrak } from '@/store/moistrak-provider';
 import { colors, fonts, spacing } from '@/theme';
 import type { ZoneId } from '@/types/domain';
-import { formatDuration, formatPh, formatTemperature, timeAgo } from '@/utils/format';
+import { formatDuration, formatFlowRate, formatLiters, formatPh, formatTemperature, timeAgo } from '@/utils/format';
 import { CONDITION_COLORS, getTemperatureStatus, getWifiQuality, getZoneCondition, isLiveEsp32Zone, pickDashboardZone } from '@/utils/moisture';
 
 function greeting(now: number) {
@@ -111,7 +111,13 @@ export default function DashboardScreen() {
           icon={running ? 'water-pump' : 'water-pump-off'}
           value={running ? 'Running' : 'Idle'}
           label="Water pump"
-          status={running && zone.pump.since ? formatDuration((now - Date.parse(zone.pump.since)) / 1000) : 'Not needed'}
+          status={
+            running && zone.pump.since
+              ? formatDuration((now - Date.parse(zone.pump.since)) / 1000)
+              : settings?.irrigationMode === 'manual'
+                ? 'Manual mode'
+                : 'Auto standby'
+          }
           tone={running ? 'info' : 'neutral'}
         />
         <StatTile
@@ -120,6 +126,23 @@ export default function DashboardScreen() {
           label="Wi-Fi"
           status={system.online ? `${system.wifi.rssi} dBm` : 'Runs locally'}
           tone={system.online ? 'good' : 'danger'}
+        />
+      </View>
+
+      <View style={styles.flowTiles}>
+        <StatTile
+          icon="waves-arrow-right"
+          value={formatFlowRate(zone.flowRateLpm)}
+          label="Water flow"
+          status={zone.flowRateLpm > 0 ? 'FS300A active' : 'No flow'}
+          tone={zone.flowRateLpm > 0 ? 'info' : 'neutral'}
+        />
+        <StatTile
+          icon="cup-water"
+          value={formatLiters(zone.waterUsedTodayL)}
+          label="Water used"
+          status={settings?.irrigationMode === 'manual' ? 'Today · Manual' : 'Today · Auto'}
+          tone="info"
         />
       </View>
 
@@ -162,6 +185,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.md,
     marginTop: spacing.lg,
+  },
+  flowTiles: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    marginTop: spacing.md,
   },
   empty: {
     marginTop: spacing.xxl,

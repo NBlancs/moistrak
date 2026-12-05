@@ -59,6 +59,10 @@ export function formatLiters(liters: number): string {
   return `${liters < 10 ? liters.toFixed(1) : Math.round(liters)} L`;
 }
 
+export function formatFlowRate(lpm: number): string {
+  return Number.isFinite(lpm) ? `${lpm.toFixed(1)} L/min` : '—';
+}
+
 export function initials(name: string): string {
   return name
     .split(/\s+/)

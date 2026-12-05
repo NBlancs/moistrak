@@ -23,7 +23,7 @@ import { errorMessage } from '@/services';
 import { useMoistrak, useZone } from '@/store/moistrak-provider';
 import { colors, fonts, shadow, spacing } from '@/theme';
 import { confirmAction, showAlert } from '@/utils/alert';
-import { formatDuration, formatLiters, formatPercent, formatTemperature, timeAgo } from '@/utils/format';
+import { formatDuration, formatFlowRate, formatLiters, formatPercent, formatTemperature, timeAgo } from '@/utils/format';
 import { getMoistureBand, getTemperatureStatus, getZoneCondition } from '@/utils/moisture';
 
 type SaveState = { state: 'idle' | 'saving' | 'saved' } | { state: 'error'; message: string };
@@ -148,7 +148,13 @@ export default function ZoneDetailScreen() {
               />
             </View>
             <View style={styles.gridRow}>
-              <StatTile icon="cup-water" value={formatLiters(zone.waterUsedTodayL)} label="Water used" status="Today" tone="info" />
+              <StatTile
+                icon="cup-water"
+                value={formatLiters(zone.waterUsedTodayL)}
+                label="Water used"
+                status={zone.flowRateLpm > 0 ? `${formatFlowRate(zone.flowRateLpm)} live` : 'Today · 0.0 L/min'}
+                tone="info"
+              />
               <StatTile
                 icon={running ? 'water-pump' : 'water-pump-off'}
                 value={running ? 'On' : 'Off'}

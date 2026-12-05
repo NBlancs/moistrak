@@ -90,6 +90,8 @@ export const settingsBody = z
   .object({
     dynamicThreshold: z.boolean(),
     defaultThreshold: threshold,
+    irrigationMode: z.enum(['auto', 'manual']),
+    manualPumpOn: z.boolean(),
     notifications: z
       .object({
         irrigation: z.boolean(),
@@ -132,6 +134,7 @@ const deviceReading = z.object({
   potassium: z.number().min(0).max(5000).optional(),
   pumpState: z.enum(['running', 'idle']).optional(),
   waterUsedTodayL: z.number().min(0).max(10000).optional(),
+  flowRateLpm: z.number().min(0).max(200).optional(),
 });
 
 const deviceWateringEvent = z.object({

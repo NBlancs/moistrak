@@ -21,7 +21,7 @@ export const DEMO_USER: User = {
   avatarUrl: defaultSproutAvatar('user-demo'),
 };
 
-type ZoneSeed = Omit<Zone, 'lastReadingAt' | 'pump' | 'lastWateredAt' | 'waterUsedTodayL'> & {
+type ZoneSeed = Omit<Zone, 'lastReadingAt' | 'pump' | 'lastWateredAt' | 'waterUsedTodayL' | 'flowRateLpm'> & {
   pumpRunningForMs: number | null;
   /** Hourly moisture for the last 6 h, oldest first (last value = current reading). */
   trend: number[];
@@ -150,6 +150,7 @@ export function createDemoSnapshot(now: number = Date.now()): MonitoringSnapshot
       lastReadingAt: iso(now - 2_000),
       lastWateredAt: lastEvent?.endedAt ?? null,
       waterUsedTodayL: waterToday,
+      flowRateLpm: pumpRunningForMs !== null ? PUMP_FLOW_L_PER_MIN : 0,
       pump:
         pumpRunningForMs !== null
           ? { state: 'running', since: iso(now - pumpRunningForMs) }
@@ -254,6 +255,8 @@ export function createDemoSnapshot(now: number = Date.now()): MonitoringSnapshot
     settings: {
       dynamicThreshold: true,
       defaultThreshold: 40,
+      irrigationMode: 'auto',
+      manualPumpOn: false,
       notifications: {
         irrigation: true,
         lowMoisture: true,

@@ -42,6 +42,7 @@ export type PlantImageKey = 'mango' | 'lemon' | 'seedlings' | 'strawberry';
 export type ZoneImage = PlantImageKey | (string & {});
 
 export type PumpState = 'running' | 'idle';
+export type IrrigationMode = 'auto' | 'manual';
 
 export type Zone = {
   id: ZoneId;
@@ -81,6 +82,8 @@ export type Zone = {
   };
   lastWateredAt: string | null;
   waterUsedTodayL: number;
+  /** Instantaneous water flow rate from the FS300A sensor (L/min). */
+  flowRateLpm: number;
 };
 
 export type TrendPoint = {
@@ -146,6 +149,10 @@ export type AppSettings = {
   dynamicThreshold: boolean;
   /** Threshold pre-filled when adding a new zone (%). */
   defaultThreshold: number;
+  /** Automatic threshold irrigation vs manual pump on/off override. */
+  irrigationMode: IrrigationMode;
+  /** Desired pump state when `irrigationMode === 'manual'`. */
+  manualPumpOn: boolean;
   notifications: {
     irrigation: boolean;
     lowMoisture: boolean;

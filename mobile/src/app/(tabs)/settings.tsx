@@ -24,7 +24,7 @@ import { useMoistrak } from '@/store/moistrak-provider';
 import { colors, fonts, spacing } from '@/theme';
 import type { AppSettings } from '@/types/domain';
 import { confirmAction, showAlert } from '@/utils/alert';
-import { timeAgo } from '@/utils/format';
+import { formatFlowRate, timeAgo } from '@/utils/format';
 import { getWifiQuality } from '@/utils/moisture';
 
 const LIMITATIONS = [
@@ -36,7 +36,7 @@ const LIMITATIONS = [
 /** Settings tab (no Figma frame — follows the Home screen's style). */
 export default function SettingsScreen() {
   const { session, signOut } = useAuth();
-  const { system, settings, updateSettings, setDeviceOnline, setSimulated } = useMoistrak();
+  const { zones, system, settings, updateSettings, setDeviceOnline, setSimulated } = useMoistrak();
   const now = useNow(10_000);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [defaultDraft, setDefaultDraft] = useState<number | null>(null);
@@ -46,6 +46,8 @@ export default function SettingsScreen() {
   if (!system || !settings) return null;
 
   const wifi = getWifiQuality(system.wifi.rssi);
+  const liveZone = zones.find((zone) => !system.simulated && system.liveChannels.includes(zone.sensorChannel)) ?? zones[0];
+  const isManual = settings.irrigationMode === 'manual';
   const save = (patch: Partial<AppSettings>) =>
     updateSettings(patch).catch((error) => showAlert('Could not save setting', errorMessage(error)));
   const setNotification = (key: keyof AppSettings['notifications'], enabled: boolean) =>
@@ -146,9 +148,63 @@ export default function SettingsScreen() {
         />
       </Card>
 
-      <SectionTitle title="Irrigation" meta="Applied by the ESP32" />
+      <SectionTitle title="Irrigation" meta={isManual ? 'Manual override' : 'Automatic · ESP32'} />
       <Card style={styles.group}>
+        <SettingRow
+          icon={isManual ? 'hand-back-right-outline' : 'auto-fix'}
+          label="Irrigation mode"
+          description={
+            isManual
+              ? 'Automatic watering is paused. Turn the water pump on or off manually below.'
+              : 'ESP32 waters automatically whenever soil moisture drops below the threshold.'
+          }
+        />
+        <View style={styles.modeRow}>
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ selected: !isManual }}
+            onPress={() => save({ irrigationMode: 'auto', manualPumpOn: false })}
+            style={({ pressed }) => [styles.modePill, !isManual && styles.modePillActive, pressed && styles.pressed]}>
+            <MaterialCommunityIcons
+              name="auto-fix"
+              size={16}
+              color={!isManual ? colors.white : colors.primary}
+            />
+            <Text style={[styles.modePillText, !isManual && styles.modePillTextActive]} numberOfLines={1}>
+              Automatic
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ selected: isManual }}
+            onPress={() => save({ irrigationMode: 'manual' })}
+            style={({ pressed }) => [styles.modePill, isManual && styles.modePillActive, pressed && styles.pressed]}>
+            <MaterialCommunityIcons
+              name="hand-back-right-outline"
+              size={16}
+              color={isManual ? colors.white : colors.primary}
+            />
+            <Text style={[styles.modePillText, isManual && styles.modePillTextActive]} numberOfLines={1}>
+              Manual
+            </Text>
+          </Pressable>
+        </View>
+        {isManual && (
+          <ToggleRow
+            divider
+            icon={settings.manualPumpOn ? 'water-pump' : 'water-pump-off'}
+            label="Water pump"
+            description={
+              settings.manualPumpOn
+                ? `Pump ON requested · ${liveZone ? `Flow ${formatFlowRate(liveZone.flowRateLpm)}` : 'Syncing to ESP32'}`
+                : 'Turn on to run the ESP32 water pump manually (60 s safety shutoff).'
+            }
+            enabled={settings.manualPumpOn}
+            onChange={(enabled) => save({ manualPumpOn: enabled })}
+          />
+        )}
         <ToggleRow
+          divider
           icon="thermometer-lines"
           label="Dynamic threshold"
           description="Waters a little earlier when the soil is warm: +5% at 30 °C, +10% at 35 °C."
@@ -325,6 +381,35 @@ const styles = StyleSheet.create({
   },
   group: {
     paddingVertical: spacing.xs,
+  },
+  modeRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingBottom: spacing.md,
+  },
+  modePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.white,
+    paddingHorizontal: 12,
+  },
+  modePillActive: {
+    backgroundColor: colors.primary,
+  },
+  modePillText: {
+    fontFamily: fonts.button,
+    fontSize: 13,
+    color: colors.primary,
+  },
+  modePillTextActive: {
+    color: colors.white,
   },
   valuePill: {
     paddingHorizontal: 12,

@@ -24,6 +24,7 @@ export type AuthSession = {
 export type PlantImageKey = 'mango' | 'lemon' | 'seedlings' | 'strawberry';
 export type ZoneImage = PlantImageKey | (string & {});
 export type PumpState = 'running' | 'idle';
+export type IrrigationMode = 'auto' | 'manual';
 
 export type Zone = {
   id: ZoneId;
@@ -44,6 +45,7 @@ export type Zone = {
   pump: { state: PumpState; since: string | null };
   lastWateredAt: string | null;
   waterUsedTodayL: number;
+  flowRateLpm: number;
 };
 
 export type TrendPoint = { timestamp: string; moisture: number };
@@ -97,6 +99,8 @@ export type AppNotification = {
 export type AppSettings = {
   dynamicThreshold: boolean;
   defaultThreshold: number;
+  irrigationMode: IrrigationMode;
+  manualPumpOn: boolean;
   notifications: { irrigation: boolean; lowMoisture: boolean; highTemperature: boolean; connectivity: boolean };
 };
 

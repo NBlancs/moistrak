@@ -36,6 +36,8 @@ const NOTIFICATION_LIMIT = 50;
 const DEFAULT_SETTINGS: SettingsRow = {
   dynamic_threshold: true,
   default_threshold: 40,
+  irrigation_mode: 'auto',
+  manual_pump_on: false,
   notify_irrigation: true,
   notify_low_moisture: true,
   notify_high_temperature: true,
@@ -421,7 +423,7 @@ export class GardenService {
 
     if (nextSimulated) {
       await admin.from('devices').update({ live_channels: liveChannels }).eq('id', device.id).eq('user_id', this.userId);
-      return this.syncResponse(nowIso, true, settings.dynamic_threshold, zoneList);
+      return this.syncResponse(nowIso, true, settings, zoneList);
     }
 
     const wasOffline =
@@ -470,15 +472,17 @@ export class GardenService {
     }
 
     const syncedZones = [...byChannel.values()].sort((a, b) => a.position - b.position);
-    return this.syncResponse(nowIso, false, settings.dynamic_threshold, syncedZones);
+    return this.syncResponse(nowIso, false, settings, syncedZones);
   }
 
-  private syncResponse(serverTime: string, simulated: boolean, dynamicThreshold: boolean, zones: ZoneRow[]) {
+  private syncResponse(serverTime: string, simulated: boolean, settings: SettingsRow, zones: ZoneRow[]) {
     return {
       ok: true,
       serverTime,
       simulated,
-      dynamicThreshold,
+      dynamicThreshold: settings.dynamic_threshold,
+      irrigationMode: settings.irrigation_mode === 'manual' ? 'manual' : 'auto',
+      manualPumpOn: Boolean(settings.manual_pump_on),
       zones: zones.map((zone) => ({
         id: zone.id,
         sensorChannel: zone.sensor_channel,
@@ -508,6 +512,10 @@ export class GardenService {
       reading.phosphorus !== undefined ? Math.round(Math.max(0, Math.min(5000, reading.phosphorus))) : Number(zone.phosphorus);
     const potassium =
       reading.potassium !== undefined ? Math.round(Math.max(0, Math.min(5000, reading.potassium))) : Number(zone.potassium);
+    const flowRateLpm =
+      reading.flowRateLpm !== undefined
+        ? Math.round(Math.max(0, Math.min(200, reading.flowRateLpm)) * 100) / 100
+        : Number(zone.flow_rate_lpm ?? 0);
     const effectiveThreshold = computeEffectiveThreshold(zone.base_threshold, temperature, settings.dynamic_threshold);
 
     const zonePatch: Database['public']['Tables']['zones']['Update'] = {
@@ -517,6 +525,7 @@ export class GardenService {
       nitrogen,
       phosphorus,
       potassium,
+      flow_rate_lpm: flowRateLpm,
       effective_threshold: effectiveThreshold,
       last_reading_at: nowIso,
     };
@@ -560,6 +569,7 @@ export class GardenService {
         nitrogen,
         phosphorus,
         potassium,
+        flow_rate_lpm: flowRateLpm,
       });
       if (insertReadingError) throw fromDatabaseError(insertReadingError);
     }

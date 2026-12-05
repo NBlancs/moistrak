@@ -5,18 +5,24 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 
-#include "secrets.h"
-
 // =============================================================================
 // MOISTRAK ESP32 Firmware
 // Phase 1: Soil moisture (GPIO 34) + DS18B20 temperature (GPIO 4)
 // Phase 2: RS485 Soil NPK via 5V MAX485 (RX2=16, TX2=17, DE/RE=32) +
 //          Analog 0-5V Soil pH SN-3000-TR-PH-V05 (GPIO 35 via 1k/(1k+1k) divider)
+// Phase 3: FS300A Water Flow Sensor (GPIO 23 via 10k/(10k+10k) divider) +
+//          1-Channel 5V Relay for 12V Water Pump (GPIO 26; GPIO 25 reserved for Solenoid)
 // =============================================================================
 
-// Credentials (WIFI_SSID, WIFI_PASS, API_BASE_URL, ACCOUNT_EMAIL, ACCOUNT_PASSWORD)
-// are defined in `secrets.h` (gitignored — copy `secrets.h.example` to `secrets.h`).
-const char* FIRMWARE_VERSION = "v1.2.0-esp32";
+// --- Wi-Fi Credentials ---
+const char* WIFI_SSID = "Redmi 13C";
+const char* WIFI_PASS = "12345678";
+
+// --- MOISTRAK Backend (Supabase Edge Function) ---
+const char* API_BASE_URL     = "https://twmdytjqchiifotbgjht.supabase.co/functions/v1/moistrak-api";
+const char* ACCOUNT_EMAIL    = "demo@moistrak.app";
+const char* ACCOUNT_PASSWORD = "moistrak123";
+const char* FIRMWARE_VERSION = "v1.3.0-esp32";
 
 // --- Soil Moisture Sensor (Dedicated Live Zone on Channel 4) ---
 #define SENSOR_PIN     34
@@ -41,6 +47,100 @@ const char* FIRMWARE_VERSION = "v1.2.0-esp32";
 const float PH_DIVIDER_SCALE = 1.5f; // 1k top + 2k bottom => V_sensor = V_pin * 1.5
 const float PH_MIN_RANGE     = 3.0f; // 0V = 3.0 pH (per sensor label)
 const float PH_MAX_RANGE     = 9.0f; // 5V = 9.0 pH (per sensor label)
+
+// --- FS300A Water Flow Sensor (G3/4", 1-60 L/min, 5V -> 3.33V divider -> GPIO 23) ---
+// FS300A calibration: F (Hz) = 5.5 * Q (L/min)  =>  330 pulses per liter
+#define FLOW_SENSOR_PIN 23
+const float FS300A_HZ_PER_LPM       = 5.5f;
+const float FS300A_PULSES_PER_LITER = FS300A_HZ_PER_LPM * 60.0f; // 330.0 pulses/L
+
+portMUX_TYPE flowMux = portMUX_INITIALIZER_UNLOCKED;
+volatile uint32_t flowPulseCount = 0;
+uint32_t totalFlowPulses         = 0;
+
+void IRAM_ATTR onFlowPulse() {
+  portENTER_CRITICAL_ISR(&flowMux);
+  flowPulseCount++;
+  portEXIT_CRITICAL_ISR(&flowMux);
+}
+
+// --- Phase 3: Water Pump Relay (GPIO 26; GPIO 25 reserved for Solenoid) ---
+#define PUMP_RELAY_PIN     26
+#define SOLENOID_RELAY_PIN 25 // Reserved for Solenoid Valve Relay later
+
+bool pumpActiveLow          = true;  // Most 5V relay modules are Active-LOW (type 'invert' in Serial to flip)
+bool pumpRunning            = false;
+bool autoIrrigationEnabled  = false; // Starts OFF on boot so pump won't run dry on desk (type 'auto' to enable)
+unsigned long pumpStartedMs = 0;
+unsigned long pumpStopAtMs  = 0;     // Non-zero when running a timed pulse or safety cap
+const unsigned long PUMP_PULSE_MS   = 2000;  // 'p' command: safe 2-second test burst
+const unsigned long PUMP_MAX_RUN_MS = 15000; // Hard 15-second safety shutoff (protects washer pump)
+const int PUMP_REFILL_MARGIN        = 15;    // Auto mode stops at effectiveThreshold + 15%
+
+void applyPumpOutput() {
+  if (pumpActiveLow) {
+    // Open-drain switching for 5V opto-isolated relays on a 3.3V ESP32:
+    // OFF = high-impedance INPUT (blocks 5V->3.3V leak), ON = OUTPUT LOW.
+    if (pumpRunning) {
+      digitalWrite(PUMP_RELAY_PIN, LOW);
+      pinMode(PUMP_RELAY_PIN, OUTPUT);
+    } else {
+      pinMode(PUMP_RELAY_PIN, INPUT);
+    }
+  } else {
+    pinMode(PUMP_RELAY_PIN, OUTPUT);
+    digitalWrite(PUMP_RELAY_PIN, pumpRunning ? HIGH : LOW);
+  }
+}
+
+void setPump(bool on, const char* reason, unsigned long durationLimitMs = PUMP_MAX_RUN_MS) {
+  unsigned long now = millis();
+  if (on) {
+    pumpRunning   = true;
+    pumpStartedMs = now;
+    pumpStopAtMs  = now + durationLimitMs;
+    applyPumpOutput();
+    Serial.printf("[Pump] ON (%s) — auto-stop in %.1f s\n", reason, durationLimitMs / 1000.0f);
+  } else {
+    bool wasRunning = pumpRunning;
+    pumpRunning  = false;
+    pumpStopAtMs = 0;
+    applyPumpOutput();
+    if (wasRunning) {
+      Serial.printf("[Pump] OFF (%s)\n", reason);
+    }
+  }
+}
+
+void handleSerialCommands() {
+  if (!Serial.available()) return;
+  String cmd = Serial.readStringUntil('\n');
+  cmd.trim();
+  cmd.toLowerCase();
+  if (cmd.length() == 0) return;
+
+  if (cmd == "p" || cmd == "pulse") {
+    setPump(true, "manual 2s pulse", PUMP_PULSE_MS);
+  } else if (cmd == "on") {
+    setPump(true, "manual ON", PUMP_MAX_RUN_MS);
+  } else if (cmd == "off") {
+    setPump(false, "manual OFF");
+  } else if (cmd == "auto") {
+    autoIrrigationEnabled = !autoIrrigationEnabled;
+    if (!autoIrrigationEnabled && pumpRunning) {
+      setPump(false, "auto disabled");
+    }
+    Serial.printf("[Pump] Auto-irrigation: %s\n", autoIrrigationEnabled ? "ENABLED" : "DISABLED");
+  } else if (cmd == "invert") {
+    pumpActiveLow = !pumpActiveLow;
+    applyPumpOutput();
+    Serial.printf("[Pump] Relay polarity -> %s (pump is currently %s)\n",
+                  pumpActiveLow ? "ACTIVE-LOW" : "ACTIVE-HIGH",
+                  pumpRunning ? "ON" : "OFF");
+  } else {
+    Serial.println("[Pump] Commands: 'p' (2s test pulse), 'on', 'off', 'auto' (toggle auto), 'invert' (flip relay logic)");
+  }
+}
 
 // Replace these with your own measured values
 const int DRY_VAL = 3500;
@@ -415,6 +515,9 @@ bool syncReading(float moisturePct, bool tempValid, float tempC, bool phValid, f
             ",\"phosphorus\":" + String(pVal) +
             ",\"potassium\":" + String(kVal);
   }
+  float totalLiters = (float)totalFlowPulses / FS300A_PULSES_PER_LITER;
+  body += ",\"pumpState\":\"" + String(pumpRunning ? "running" : "idle") + "\"";
+  body += ",\"waterUsedTodayL\":" + String(totalLiters, 2);
   body += "}]";
   body += "}";
 
@@ -482,6 +585,16 @@ void setup() {
   Serial.printf("[RS485] Initialized on RX=%d, TX=%d, DE/RE=%d @ %d baud\n",
                 RS485_RX_PIN, RS485_TX_PIN, RS485_DE_RE_PIN, RS485_BAUD);
 
+  pinMode(FLOW_SENSOR_PIN, INPUT);
+  attachInterrupt(digitalPinToInterrupt(FLOW_SENSOR_PIN), onFlowPulse, RISING);
+  Serial.printf("[Flow] FS300A interrupt attached on GPIO %d\n", FLOW_SENSOR_PIN);
+
+  // Set relay OFF before enabling output to prevent a boot glitch
+  applyPumpOutput();
+  Serial.printf("[Pump] Relay initialized OFF on GPIO %d (%s)\n",
+                PUMP_RELAY_PIN, pumpActiveLow ? "ACTIVE-LOW open-drain" : "ACTIVE-HIGH");
+  Serial.println("[Pump] Serial test commands: 'p' (2s pulse), 'on', 'off', 'auto', 'invert'");
+
   connectWiFi();
   if (WiFi.status() == WL_CONNECTED) {
     loginToBackend();
@@ -491,6 +604,13 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
+  handleSerialCommands();
+
+  // Enforce timed pulse / hard safety shutoff
+  if (pumpRunning && pumpStopAtMs > 0 && (long)(now - pumpStopAtMs) >= 0) {
+    setPump(false, "timer/safety shutoff");
+  }
+
   if (WiFi.status() != WL_CONNECTED && (now - lastWifiRetryMs >= WIFI_RETRY_INTERVAL_MS)) {
     lastWifiRetryMs = now;
     connectWiFi();
@@ -498,6 +618,15 @@ void loop() {
 
   int raw = readSoilRaw();
   float pct = rawToMoisturePct(raw);
+
+  // Automatic threshold irrigation (only when enabled via 'auto')
+  if (autoIrrigationEnabled) {
+    if (!pumpRunning && pct < storedEffectiveThreshold) {
+      setPump(true, "auto: moisture below threshold", PUMP_MAX_RUN_MS);
+    } else if (pumpRunning && pct >= storedEffectiveThreshold + PUMP_REFILL_MARGIN) {
+      setPump(false, "auto: target moisture reached");
+    }
+  }
 
   if (now - lastPrintMs >= READ_PRINT_INTERVAL_MS) {
     lastPrintMs = now;
@@ -537,6 +666,20 @@ void loop() {
       Serial.print("NO RESPONSE");
     }
     Serial.printf(" | pH(GPIO35): %.2f (%.2fV)\n", phVal, phVolts);
+
+    uint32_t pulses = 0;
+    portENTER_CRITICAL(&flowMux);
+    pulses = flowPulseCount;
+    flowPulseCount = 0;
+    portEXIT_CRITICAL(&flowMux);
+
+    totalFlowPulses += pulses;
+    float flowRateLpm = (float)pulses / FS300A_HZ_PER_LPM; // sampled every 1.0 s
+    float totalLiters = (float)totalFlowPulses / FS300A_PULSES_PER_LITER;
+    Serial.printf("[Phase3] Flow(GPIO%d): %lu pulses/s | %.2f L/min | total %.3f L | Pump(GPIO%d): %s%s\n",
+                  FLOW_SENSOR_PIN, (unsigned long)pulses, flowRateLpm, totalLiters,
+                  PUMP_RELAY_PIN, pumpRunning ? "ON" : "OFF",
+                  autoIrrigationEnabled ? " [AUTO]" : " [MANUAL]");
   }
 
   if (now - lastSyncMs >= SYNC_INTERVAL_MS) {

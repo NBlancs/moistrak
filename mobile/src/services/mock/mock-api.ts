@@ -144,6 +144,7 @@ export function createMockApi(): MoistrakApi {
         pump: { state: 'idle', since: null },
         lastWateredAt: null,
         waterUsedTodayL: 0,
+        flowRateLpm: 0,
       };
       data.zones = [...data.zones, zone];
       data.trends = { ...data.trends, [zone.id]: [{ timestamp: now, moisture: zone.moisture }] };
@@ -211,7 +212,11 @@ export function createMockApi(): MoistrakApi {
     async updateSettings(patch) {
       await wait(300);
       const data = getDb();
-      data.settings = { ...data.settings, ...patch };
+      const next = { ...data.settings, ...patch };
+      if (patch.irrigationMode === 'auto' && patch.manualPumpOn === undefined) {
+        next.manualPumpOn = false;
+      }
+      data.settings = next;
       return clone(data.settings);
     },
 

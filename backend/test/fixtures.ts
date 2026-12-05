@@ -25,6 +25,7 @@ export function zoneRow(overrides: Partial<ZoneRow> = {}): ZoneRow {
     pump_since: null,
     last_watered_at: '2026-09-24T02:00:00+00:00',
     water_used_today_l: 5.4,
+    flow_rate_lpm: 0,
     updated_at: '2026-09-24T06:29:58.123456+00:00',
     ...overrides,
   };
