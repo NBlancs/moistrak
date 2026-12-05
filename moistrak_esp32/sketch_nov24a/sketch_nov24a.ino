@@ -22,7 +22,7 @@ const char* WIFI_PASS = "12345678";
 const char* API_BASE_URL     = "https://twmdytjqchiifotbgjht.supabase.co/functions/v1/moistrak-api";
 const char* ACCOUNT_EMAIL    = "demo@moistrak.app";
 const char* ACCOUNT_PASSWORD = "moistrak123";
-const char* FIRMWARE_VERSION = "v1.3.0-esp32";
+const char* FIRMWARE_VERSION = "v1.4.0-esp32";
 
 // --- Soil Moisture Sensor (Dedicated Live Zone on Channel 4) ---
 #define SENSOR_PIN     34
@@ -57,6 +57,7 @@ const float FS300A_PULSES_PER_LITER = FS300A_HZ_PER_LPM * 60.0f; // 330.0 pulses
 portMUX_TYPE flowMux = portMUX_INITIALIZER_UNLOCKED;
 volatile uint32_t flowPulseCount = 0;
 uint32_t totalFlowPulses         = 0;
+float    lastFlowRateLpm         = 0.0f;
 
 void IRAM_ATTR onFlowPulse() {
   portENTER_CRITICAL_ISR(&flowMux);
@@ -73,9 +74,11 @@ bool pumpRunning            = false;
 bool autoIrrigationEnabled  = false; // Starts OFF on boot so pump won't run dry on desk (type 'auto' to enable)
 unsigned long pumpStartedMs = 0;
 unsigned long pumpStopAtMs  = 0;     // Non-zero when running a timed pulse or safety cap
-const unsigned long PUMP_PULSE_MS   = 2000;  // 'p' command: safe 2-second test burst
-const unsigned long PUMP_MAX_RUN_MS = 15000; // Hard 15-second safety shutoff (protects washer pump)
-const int PUMP_REFILL_MARGIN        = 15;    // Auto mode stops at effectiveThreshold + 15%
+const unsigned long PUMP_PULSE_MS      = 2000;  // 'p' command: safe 2-second test burst
+const unsigned long PUMP_MAX_RUN_MS    = 15000; // Hard 15-second safety shutoff in auto mode
+const unsigned long PUMP_MANUAL_MAX_MS = 60000; // 60-second safety shutoff for manual app ON
+const int PUMP_REFILL_MARGIN           = 15;    // Auto mode stops at effectiveThreshold + 15%
+bool lastServerManualPumpOn            = false;
 
 void applyPumpOutput() {
   if (pumpActiveLow) {
@@ -146,8 +149,8 @@ void handleSerialCommands() {
 const int DRY_VAL = 3500;
 const int WET_VAL = 1500;
 
-// Sync every 5 s (backend marks device offline if silent > 20 s)
-const unsigned long SYNC_INTERVAL_MS       = 5000;
+// Sync every 3 s for responsive manual pump control (backend marks device offline if silent > 20 s)
+const unsigned long SYNC_INTERVAL_MS       = 3000;
 const unsigned long WIFI_RETRY_INTERVAL_MS = 10000;
 const unsigned long READ_PRINT_INTERVAL_MS = 1000;
 
@@ -465,6 +468,30 @@ bool refreshSession() {
 }
 
 void updateThresholdsFromResponse(const String& resp) {
+  // Apply irrigation mode & manual pump switch from app Settings.
+  bool serverManualMode = (resp.indexOf("\"irrigationMode\":\"manual\"") >= 0);
+  bool serverAutoMode   = (resp.indexOf("\"irrigationMode\":\"auto\"") >= 0);
+  bool serverManualOn   = (resp.indexOf("\"manualPumpOn\":true") >= 0);
+
+  if (serverManualMode) {
+    if (autoIrrigationEnabled) {
+      autoIrrigationEnabled = false;
+      Serial.println("[MOISTRAK] Irrigation mode -> MANUAL (from app)");
+    }
+    if (serverManualOn && !lastServerManualPumpOn) {
+      setPump(true, "app: manual ON", PUMP_MANUAL_MAX_MS);
+    } else if (!serverManualOn && (lastServerManualPumpOn || pumpRunning)) {
+      setPump(false, "app: manual OFF");
+    }
+    lastServerManualPumpOn = serverManualOn;
+  } else if (serverAutoMode) {
+    if (!autoIrrigationEnabled) {
+      autoIrrigationEnabled = true;
+      Serial.println("[MOISTRAK] Irrigation mode -> AUTOMATIC (from app)");
+    }
+    lastServerManualPumpOn = false;
+  }
+
   String channelNeedle = String("\"sensorChannel\":") + String(SENSOR_CHANNEL);
   int chIdx = resp.indexOf(channelNeedle);
   if (chIdx < 0) return;
@@ -518,6 +545,7 @@ bool syncReading(float moisturePct, bool tempValid, float tempC, bool phValid, f
   float totalLiters = (float)totalFlowPulses / FS300A_PULSES_PER_LITER;
   body += ",\"pumpState\":\"" + String(pumpRunning ? "running" : "idle") + "\"";
   body += ",\"waterUsedTodayL\":" + String(totalLiters, 2);
+  body += ",\"flowRateLpm\":" + String(lastFlowRateLpm, 2);
   body += "}]";
   body += "}";
 
@@ -674,10 +702,10 @@ void loop() {
     portEXIT_CRITICAL(&flowMux);
 
     totalFlowPulses += pulses;
-    float flowRateLpm = (float)pulses / FS300A_HZ_PER_LPM; // sampled every 1.0 s
+    lastFlowRateLpm = (float)pulses / FS300A_HZ_PER_LPM; // sampled every 1.0 s
     float totalLiters = (float)totalFlowPulses / FS300A_PULSES_PER_LITER;
     Serial.printf("[Phase3] Flow(GPIO%d): %lu pulses/s | %.2f L/min | total %.3f L | Pump(GPIO%d): %s%s\n",
-                  FLOW_SENSOR_PIN, (unsigned long)pulses, flowRateLpm, totalLiters,
+                  FLOW_SENSOR_PIN, (unsigned long)pulses, lastFlowRateLpm, totalLiters,
                   PUMP_RELAY_PIN, pumpRunning ? "ON" : "OFF",
                   autoIrrigationEnabled ? " [AUTO]" : " [MANUAL]");
   }
