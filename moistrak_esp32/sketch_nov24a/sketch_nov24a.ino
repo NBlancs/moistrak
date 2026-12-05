@@ -55,11 +55,17 @@ const float FS300A_HZ_PER_LPM       = 5.5f;
 const float FS300A_PULSES_PER_LITER = FS300A_HZ_PER_LPM * 60.0f; // 330.0 pulses/L
 
 portMUX_TYPE flowMux = portMUX_INITIALIZER_UNLOCKED;
-volatile uint32_t flowPulseCount = 0;
-uint32_t totalFlowPulses         = 0;
-float    lastFlowRateLpm         = 0.0f;
+volatile uint32_t flowPulseCount  = 0;
+volatile uint32_t lastFlowPulseUs = 0;
+const uint32_t FLOW_MIN_PULSE_US  = 2500; // FS300A max 60 L/min = 330 Hz (~3030 us); rejects EMI glitches
+const float    FLOW_MAX_LPM       = 60.0f;
+uint32_t totalFlowPulses          = 0;
+float    lastFlowRateLpm          = 0.0f;
 
 void IRAM_ATTR onFlowPulse() {
+  uint32_t nowUs = micros();
+  if ((uint32_t)(nowUs - lastFlowPulseUs) < FLOW_MIN_PULSE_US) return;
+  lastFlowPulseUs = nowUs;
   portENTER_CRITICAL_ISR(&flowMux);
   flowPulseCount++;
   portEXIT_CRITICAL_ISR(&flowMux);
@@ -543,9 +549,12 @@ bool syncReading(float moisturePct, bool tempValid, float tempC, bool phValid, f
             ",\"potassium\":" + String(kVal);
   }
   float totalLiters = (float)totalFlowPulses / FS300A_PULSES_PER_LITER;
+  float safeFlowLpm = lastFlowRateLpm;
+  if (safeFlowLpm < 0.0f) safeFlowLpm = 0.0f;
+  if (safeFlowLpm > FLOW_MAX_LPM) safeFlowLpm = FLOW_MAX_LPM;
   body += ",\"pumpState\":\"" + String(pumpRunning ? "running" : "idle") + "\"";
   body += ",\"waterUsedTodayL\":" + String(totalLiters, 2);
-  body += ",\"flowRateLpm\":" + String(lastFlowRateLpm, 2);
+  body += ",\"flowRateLpm\":" + String(safeFlowLpm, 2);
   body += "}]";
   body += "}";
 
@@ -613,9 +622,10 @@ void setup() {
   Serial.printf("[RS485] Initialized on RX=%d, TX=%d, DE/RE=%d @ %d baud\n",
                 RS485_RX_PIN, RS485_TX_PIN, RS485_DE_RE_PIN, RS485_BAUD);
 
-  pinMode(FLOW_SENSOR_PIN, INPUT);
+  pinMode(FLOW_SENSOR_PIN, INPUT_PULLDOWN);
   attachInterrupt(digitalPinToInterrupt(FLOW_SENSOR_PIN), onFlowPulse, RISING);
-  Serial.printf("[Flow] FS300A interrupt attached on GPIO %d\n", FLOW_SENSOR_PIN);
+  Serial.printf("[Flow] FS300A interrupt attached on GPIO %d (INPUT_PULLDOWN + %luus debounce)\n",
+                FLOW_SENSOR_PIN, (unsigned long)FLOW_MIN_PULSE_US);
 
   // Set relay OFF before enabling output to prevent a boot glitch
   applyPumpOutput();

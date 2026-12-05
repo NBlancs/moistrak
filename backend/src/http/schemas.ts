@@ -134,7 +134,7 @@ const deviceReading = z.object({
   potassium: z.number().min(0).max(5000).optional(),
   pumpState: z.enum(['running', 'idle']).optional(),
   waterUsedTodayL: z.number().min(0).max(10000).optional(),
-  flowRateLpm: z.number().min(0).max(200).optional(),
+  flowRateLpm: z.number().min(0).transform((value) => Math.min(200, value)).optional(),
 });
 
 const deviceWateringEvent = z.object({
