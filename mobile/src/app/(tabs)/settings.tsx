@@ -1,7 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Slider from '@react-native-community/slider';
 import Constants from 'expo-constants';
-import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -69,10 +68,7 @@ export default function SettingsScreen() {
       <Card style={styles.profile}>
         <Avatar uri={session?.user.avatarUrl} seed={session?.user.id} size={58} />
         <View style={styles.profileCopy}>
-          <View style={styles.profileNameRow}>
-            <Text style={styles.profileName}>{session?.user.name}</Text>
-            {session?.user.role === 'admin' && <StatusChip tone="info" label="Admin" />}
-          </View>
+          <Text style={styles.profileName}>{session?.user.name}</Text>
           <Text style={styles.profileEmail}>{session?.user.email}</Text>
         </View>
         <Pressable
@@ -113,26 +109,6 @@ export default function SettingsScreen() {
           />
         </Pressable>
       </Card>
-
-      {session?.user.role === 'admin' && (
-        <>
-          <SectionTitle title="Administration" meta="Supabase & Recovery" />
-          <Card style={styles.group}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Admin Dashboard"
-              onPress={() => router.push('/admin' as Href)}
-              style={({ pressed }) => [pressed && styles.pressed]}>
-              <SettingRow
-                icon="shield-account-outline"
-                label="Admin dashboard"
-                description="Account recovery, user reports, Supabase data & maintenance"
-                right={<MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />}
-              />
-            </Pressable>
-          </Card>
-        </>
-      )}
 
       <SectionTitle title="Device" meta={`Synced ${timeAgo(system.lastSyncAt, now)}`} />
       <Card style={styles.group}>
@@ -390,12 +366,6 @@ const styles = StyleSheet.create({
   },
   profileCopy: {
     flex: 1,
-  },
-  profileNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
   },
   profileName: {
     fontFamily: fonts.headingSemiBold,

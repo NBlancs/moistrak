@@ -9,7 +9,6 @@ import type {
   AdminUserSummary,
   AppNotification,
   NotificationKind,
-  UserRole,
 } from '../contract.ts';
 import type { Database } from '../database.types.ts';
 import { isAdminUser } from '../http/auth-middleware.ts';
@@ -232,20 +231,6 @@ export class AdminService {
     const { error } = await this.db.auth.admin.updateUserById(userId, { email_confirm: true });
     if (error) throw new HttpError(400, error.message || 'Could not confirm email.');
     return { ok: true, message: `${userRes.user.email ?? 'Account'} email confirmed.` };
-  }
-
-  async setUserRole(actorId: string, targetId: string, role: UserRole): Promise<{ id: string; role: UserRole }> {
-    if (actorId === targetId && role !== 'admin') {
-      throw new HttpError(400, 'You cannot remove your own admin access.');
-    }
-    const { data: userRes, error: lookupError } = await this.db.auth.admin.getUserById(targetId);
-    if (lookupError || !userRes.user) {
-      throw new HttpError(404, 'User account not found.');
-    }
-    const nextMeta = { ...(userRes.user.app_metadata ?? {}), role };
-    const { error } = await this.db.auth.admin.updateUserById(targetId, { app_metadata: nextMeta });
-    if (error) throw new HttpError(400, error.message || 'Could not update user role.');
-    return { id: targetId, role };
   }
 
   async getTablePage(table: AdminTableName, limit: number, offset: number): Promise<AdminTablePage> {

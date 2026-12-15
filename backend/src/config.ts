@@ -44,15 +44,15 @@ const schema = z.object({
    */
   AUTO_CONFIRM_SIGNUP: flag.transform((value) => value ?? false),
   /**
-   * Comma-separated list of admin email addresses (in addition to `app_metadata.role === 'admin'`).
-   * Defaults to `demo@moistrak.app` when omitted.
+   * Optional comma-separated list of admin email addresses (in addition to `app_metadata.role === 'admin'`).
+   * Defaults to empty so admin access is strictly governed by Supabase `app_metadata.role`.
    */
   ADMIN_EMAILS: z
     .string()
     .optional()
     .transform((value) =>
       value === undefined
-        ? ['demo@moistrak.app']
+        ? []
         : value
             .split(',')
             .map((item) => item.trim().toLowerCase())

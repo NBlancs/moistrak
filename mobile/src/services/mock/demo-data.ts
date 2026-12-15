@@ -19,6 +19,14 @@ export const DEMO_USER: User = {
   name: 'Demo Gardener',
   email: 'demo@moistrak.app',
   avatarUrl: defaultSproutAvatar('user-demo'),
+  role: 'user',
+};
+
+export const ADMIN_DEMO_USER: User = {
+  id: 'user-admin',
+  name: 'MOISTRAK Admin',
+  email: 'admin@moistrak.app',
+  avatarUrl: defaultSproutAvatar('user-admin'),
   role: 'admin',
 };
 

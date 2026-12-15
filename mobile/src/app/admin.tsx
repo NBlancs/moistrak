@@ -17,6 +17,7 @@ import { api, errorMessage } from '@/services';
 import { useAuth } from '@/store/auth-provider';
 import { colors, fonts, radius, shadow, spacing } from '@/theme';
 import type { AdminOverview, AdminTableName, AdminTablePage, AdminUserSummary } from '@/types/domain';
+import { confirmAction } from '@/utils/alert';
 
 type AdminTab = 'overview' | 'users' | 'data' | 'maintenance';
 
@@ -32,7 +33,7 @@ const TABLE_PAGE_SIZE = 25;
 /** Admin console for account recovery, user & table reports, and system maintenance. */
 export default function AdminScreen() {
   const insets = useSafeAreaInsets();
-  const { session } = useAuth();
+  const { session, signOut } = useAuth();
   const now = useNow(30_000);
   const isAdmin = session?.user.role === 'admin';
 
@@ -152,14 +153,21 @@ export default function AdminScreen() {
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
+          accessibilityLabel="Log out"
+          onPress={() => confirmAction('Log out?', 'Sign out of the Admin Dashboard?', 'Log out', signOut)}
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
+          <MaterialCommunityIcons name="logout" size={21} color={colors.dangerText} />
         </Pressable>
-        <Text style={styles.headerTitle} numberOfLines={1}>
-          Admin Dashboard
-        </Text>
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            Admin Dashboard
+          </Text>
+          {!!session?.user.email && (
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              {session.user.email}
+            </Text>
+          )}
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Refresh admin data"
@@ -221,10 +229,9 @@ export default function AdminScreen() {
         )}
       </ScrollView>
 
-      {selectedUser && session && (
+      {selectedUser && (
         <UserRecoverySheet
           user={selectedUser}
-          currentUserId={session.user.id}
           onClose={() => setSelectedUser(null)}
           onUpdated={() => loadCore(true)}
         />
@@ -255,12 +262,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadow.soft,
   },
-  headerTitle: {
+  headerCenter: {
     flex: 1,
+    alignItems: 'center',
+  },
+  headerTitle: {
     textAlign: 'center',
     fontFamily: fonts.headingBold,
     fontSize: 18,
+    lineHeight: 22,
     color: colors.primary,
+  },
+  headerSubtitle: {
+    textAlign: 'center',
+    fontFamily: fonts.body,
+    fontSize: 11,
+    lineHeight: 14,
+    color: colors.textMuted,
   },
   pressed: {
     opacity: 0.78,

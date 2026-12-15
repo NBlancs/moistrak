@@ -15,7 +15,6 @@ import type {
   UpdateProfileInput,
   UpdateZoneInput,
   User,
-  UserRole,
   Zone,
 } from '@/types/domain';
 
@@ -320,11 +319,6 @@ export function createHttpApi({ servers, livePollMs, demoControls }: Options): M
       recoverUser: (userId, input: AdminRecoveryInput) =>
         post<{ ok: true; message: string }>(`/admin/users/${userId}/recovery`, input),
       confirmUserEmail: (userId) => post<{ ok: true; message: string }>(`/admin/users/${userId}/confirm`),
-      setUserRole: (userId, role: UserRole) =>
-        request<{ id: string; role: UserRole }>(`/admin/users/${userId}/role`, {
-          method: 'PATCH',
-          body: JSON.stringify({ role }),
-        }),
       getTablePage: (table: AdminTableName, limit = 25, offset = 0) =>
         request<AdminTablePage>(`/admin/tables/${table}?limit=${limit}&offset=${offset}`),
       updateDevice: (deviceId, patch) =>

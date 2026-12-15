@@ -47,6 +47,8 @@ export default function RootLayout() {
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { session, restoring } = useAuth();
   const signedIn = session !== null;
+  const isAdmin = signedIn && session.user.role === 'admin';
+  const isRegularUser = signedIn && !isAdmin;
   const ready = fontsReady && !restoring;
 
   // Keep the splash screen up until fonts are loaded and any saved session is restored.
@@ -57,12 +59,14 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   if (!ready) return null;
 
   return (
-    <MoistrakProvider enabled={signedIn}>
+    <MoistrakProvider enabled={isRegularUser}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-        <Stack.Protected guard={signedIn}>
+        <Stack.Protected guard={isAdmin}>
+          <Stack.Screen name="admin" />
+        </Stack.Protected>
+        <Stack.Protected guard={isRegularUser}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="notifications" options={{ animation: 'slide_from_right' }} />
-          <Stack.Screen name="admin" options={{ animation: 'slide_from_right' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)" />

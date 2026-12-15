@@ -14,7 +14,6 @@ import type {
   UpdateProfileInput,
   UpdateZoneInput,
   User,
-  UserRole,
   Zone,
   ZoneId,
 } from '@/types/domain';
@@ -84,7 +83,6 @@ export interface MoistrakApi {
     listUsers(): Promise<AdminUserSummary[]>;
     recoverUser(userId: string, input: AdminRecoveryInput): Promise<{ ok: true; message: string }>;
     confirmUserEmail(userId: string): Promise<{ ok: true; message: string }>;
-    setUserRole(userId: string, role: UserRole): Promise<{ id: string; role: UserRole }>;
     getTablePage(table: AdminTableName, limit?: number, offset?: number): Promise<AdminTablePage>;
     updateDevice(deviceId: string, patch: { simulated?: boolean; demoOffline?: boolean }): Promise<void>;
     runCleanup(input?: { readingsDays?: number; notificationsDays?: number; wateringDays?: number }): Promise<AdminCleanupResult>;

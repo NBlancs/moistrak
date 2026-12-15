@@ -166,10 +166,6 @@ export const adminRecoveryBody = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('set_password'), newPassword: password }),
 ]);
 
-export const adminRoleBody = z.object({
-  role: z.enum(['admin', 'user'], { error: 'Role must be admin or user.' }),
-});
-
 export const adminTableParam = z.object({
   table: z.enum(
     ['profiles', 'devices', 'zones', 'sensor_readings', 'watering_events', 'notifications', 'user_settings'],

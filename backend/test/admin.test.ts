@@ -24,21 +24,21 @@ function createFakeAdminDb() {
   const authUsers = [
     {
       id: ADMIN_ID,
-      email: 'demo@moistrak.app',
+      email: 'admin@moistrak.app',
       email_confirmed_at: now,
       created_at: now,
       last_sign_in_at: now,
-      user_metadata: { name: 'Demo Gardener' },
+      user_metadata: { name: 'MOISTRAK Admin' },
       app_metadata: { role: 'admin' },
     },
     {
       id: USER_ID,
-      email: 'gardener@example.com',
+      email: 'demo@moistrak.app',
       email_confirmed_at: null,
       created_at: now,
       last_sign_in_at: null,
-      user_metadata: { name: 'Ana' },
-      app_metadata: {},
+      user_metadata: { name: 'Demo Gardener' },
+      app_metadata: { role: 'user' },
     },
   ];
 
@@ -212,10 +212,10 @@ function makeSupabase(fake: ReturnType<typeof createFakeAdminDb>, withAdmin = tr
     admin: withAdmin ? (fake.adminClient as unknown as Supabase['admin']) : null,
     verifyToken: async (token: string) => {
       if (token === 'admin-tok') {
-        return { id: ADMIN_ID, email: 'demo@moistrak.app', token, expiresAt: 9999999999, isAdmin: true };
+        return { id: ADMIN_ID, email: 'admin@moistrak.app', token, expiresAt: 9999999999, isAdmin: true };
       }
       if (token === 'user-tok') {
-        return { id: USER_ID, email: 'gardener@example.com', token, expiresAt: 9999999999, isAdmin: false };
+        return { id: USER_ID, email: 'demo@moistrak.app', token, expiresAt: 9999999999, isAdmin: false };
       }
       return null;
     },
@@ -267,7 +267,8 @@ describe('admin routes', () => {
     const users = await request(app).get('/api/admin/users').set('Authorization', 'Bearer admin-tok');
     expect(users.status).toBe(200);
     expect(users.body).toHaveLength(2);
-    expect(users.body[0]).toMatchObject({ email: 'demo@moistrak.app', role: 'admin', zoneCount: 1 });
+    expect(users.body[0]).toMatchObject({ email: 'admin@moistrak.app', role: 'admin', zoneCount: 1 });
+    expect(users.body[1]).toMatchObject({ email: 'demo@moistrak.app', role: 'user' });
 
     const table = await request(app).get('/api/admin/tables/zones?limit=10&offset=0').set('Authorization', 'Bearer admin-tok');
     expect(table.status).toBe(200);
@@ -278,7 +279,7 @@ describe('admin routes', () => {
     expect(badTable.status).toBe(400);
   });
 
-  it('supports password recovery, email confirmation, role changes, and maintenance', async () => {
+  it('supports password recovery, email confirmation, maintenance, and disables role promotion', async () => {
     const fake = createFakeAdminDb();
     const app = createApp({ config: baseConfig(), supabase: makeSupabase(fake) });
 
@@ -287,7 +288,7 @@ describe('admin routes', () => {
       .set('Authorization', 'Bearer admin-tok')
       .send({ mode: 'email' });
     expect(resetEmail.status).toBe(200);
-    expect(fake.resetPasswordForEmail).toHaveBeenCalledWith('gardener@example.com');
+    expect(fake.resetPasswordForEmail).toHaveBeenCalledWith('demo@moistrak.app');
 
     const badPassword = await request(app)
       .post(`/api/admin/users/${USER_ID}/recovery`)
@@ -308,18 +309,11 @@ describe('admin routes', () => {
     expect(confirmRes.status).toBe(200);
     expect(fake.updateUserById).toHaveBeenCalledWith(USER_ID, { email_confirm: true });
 
-    const selfDemote = await request(app)
-      .patch(`/api/admin/users/${ADMIN_ID}/role`)
-      .set('Authorization', 'Bearer admin-tok')
-      .send({ role: 'user' });
-    expect(selfDemote.status).toBe(400);
-
-    const promote = await request(app)
+    const rolePromote = await request(app)
       .patch(`/api/admin/users/${USER_ID}/role`)
       .set('Authorization', 'Bearer admin-tok')
       .send({ role: 'admin' });
-    expect(promote.status).toBe(200);
-    expect(promote.body).toEqual({ id: USER_ID, role: 'admin' });
+    expect(rolePromote.status).toBe(404);
 
     const devicePatch = await request(app)
       .patch(`/api/admin/devices/${DEVICE_ID}`)

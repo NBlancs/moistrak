@@ -7,7 +7,6 @@ import {
   adminClearNotificationsBody,
   adminDevicePatchBody,
   adminRecoveryBody,
-  adminRoleBody,
   adminTableParam,
   adminTableQuery,
   deviceIdParam,
@@ -42,13 +41,6 @@ export function adminRoutes(supabase: Supabase, config: Config, { runtime, versi
   router.post('/admin/users/:id/confirm', adminAuth, async (req, res) => {
     const { id } = userIdParam.parse(req.params);
     res.json(await adminContext(res).admin.confirmUserEmail(id));
-  });
-
-  router.patch('/admin/users/:id/role', adminAuth, async (req, res) => {
-    const { id } = userIdParam.parse(req.params);
-    const { role } = adminRoleBody.parse(req.body);
-    const { user, admin } = adminContext(res);
-    res.json(await admin.setUserRole(user.id, id, role));
   });
 
   router.get('/admin/tables/:table', adminAuth, async (req, res) => {

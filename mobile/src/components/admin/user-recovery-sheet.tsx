@@ -10,23 +10,20 @@ import { TextField } from '@/components/ui/text-field';
 import { api, errorMessage } from '@/services';
 import { colors, fonts, spacing } from '@/theme';
 import type { AdminUserSummary } from '@/types/domain';
-import { confirmAction, showAlert } from '@/utils/alert';
+import { showAlert } from '@/utils/alert';
 import { validatePassword } from '@/utils/validation';
 
 type UserRecoverySheetProps = {
   user: AdminUserSummary;
-  currentUserId: string;
   onClose: () => void;
   onUpdated: () => Promise<void> | void;
 };
 
-/** Bottom sheet for administrator account recovery (reset email / temp password) and role controls. */
-export function UserRecoverySheet({ user, currentUserId, onClose, onUpdated }: UserRecoverySheetProps) {
+/** Bottom sheet for administrator account recovery (reset email / temp password) and email confirmation. */
+export function UserRecoverySheet({ user, onClose, onUpdated }: UserRecoverySheetProps) {
   const [tempPassword, setTempPassword] = useState('');
-  const [busy, setBusy] = useState<'email' | 'password' | 'confirm' | 'role' | null>(null);
+  const [busy, setBusy] = useState<'email' | 'password' | 'confirm' | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const isSelf = user.id === currentUserId;
 
   const sendResetEmail = async () => {
     setBusy('email');
@@ -78,30 +75,6 @@ export function UserRecoverySheet({ user, currentUserId, onClose, onUpdated }: U
     } finally {
       setBusy(null);
     }
-  };
-
-  const toggleRole = () => {
-    const nextRole = user.role === 'admin' ? 'user' : 'admin';
-    confirmAction(
-      nextRole === 'admin' ? 'Grant Admin access?' : 'Remove Admin access?',
-      nextRole === 'admin'
-        ? `${user.email} will be able to access the Admin Dashboard and recover accounts.`
-        : `${user.email} will return to a standard user account.`,
-      nextRole === 'admin' ? 'Make Admin' : 'Demote',
-      async () => {
-        setBusy('role');
-        setError(null);
-        try {
-          await api.admin.setUserRole(user.id, nextRole);
-          await onUpdated();
-          onClose();
-        } catch (caught) {
-          setError(errorMessage(caught));
-        } finally {
-          setBusy(null);
-        }
-      },
-    );
   };
 
   return (
@@ -160,25 +133,17 @@ export function UserRecoverySheet({ user, currentUserId, onClose, onUpdated }: U
 
       <View style={styles.section}>
         <Text style={styles.sectionHeading}>Account Controls</Text>
-        {!user.emailConfirmed && (
-          <Button
-            title="Confirm email now"
-            variant="secondary"
-            loading={busy === 'confirm'}
-            disabled={busy !== null}
-            onPress={confirmEmail}
-          />
-        )}
         <View style={styles.actions}>
           <Button title="Close" variant="secondary" onPress={onClose} style={styles.action} />
-          <Button
-            title={user.role === 'admin' ? 'Remove Admin' : 'Make Admin'}
-            variant={user.role === 'admin' ? 'danger' : 'primary'}
-            loading={busy === 'role'}
-            disabled={busy !== null || (isSelf && user.role === 'admin')}
-            onPress={toggleRole}
-            style={styles.action}
-          />
+          {!user.emailConfirmed && (
+            <Button
+              title="Confirm email"
+              loading={busy === 'confirm'}
+              disabled={busy !== null}
+              onPress={confirmEmail}
+              style={styles.action}
+            />
+          )}
         </View>
       </View>
 

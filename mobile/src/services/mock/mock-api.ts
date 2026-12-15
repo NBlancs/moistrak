@@ -9,7 +9,7 @@ import type {
 } from '@/types/domain';
 
 import { ApiError, type MoistrakApi } from '../api';
-import { createDemoSnapshot, DEMO_USER } from './demo-data';
+import { ADMIN_DEMO_USER, createDemoSnapshot, DEMO_USER } from './demo-data';
 import { computeEffectiveThreshold } from './device-logic';
 import { DeviceSimulator } from './device-simulator';
 import { defaultSproutAvatar } from '@/utils/avatar';
@@ -18,7 +18,9 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 function demoSession(overrides: Partial<AuthSession['user']> = {}): AuthSession {
-  return { user: { ...DEMO_USER, ...overrides }, token: 'demo-token' };
+  const email = overrides.email?.trim().toLowerCase();
+  const baseUser = email === ADMIN_DEMO_USER.email ? ADMIN_DEMO_USER : DEMO_USER;
+  return { user: { ...baseUser, ...overrides }, token: 'demo-token' };
 }
 
 /** Demo backend: any email/password signs in; data comes from `demo-data.ts`. */
@@ -281,11 +283,24 @@ export function createMockApi(): MoistrakApi {
         const data = getDb();
         const users: AdminUserSummary[] = [
           {
+            id: ADMIN_DEMO_USER.id,
+            name: ADMIN_DEMO_USER.name,
+            email: ADMIN_DEMO_USER.email,
+            avatarUrl: ADMIN_DEMO_USER.avatarUrl,
+            role: 'admin',
+            emailConfirmed: true,
+            createdAt: new Date(Date.now() - 86_400_000 * 30).toISOString(),
+            lastSignInAt: new Date().toISOString(),
+            device: null,
+            zoneCount: 0,
+            wateringCount: 0,
+          },
+          {
             id: DEMO_USER.id,
             name: DEMO_USER.name,
             email: DEMO_USER.email,
             avatarUrl: DEMO_USER.avatarUrl,
-            role: 'admin',
+            role: 'user',
             emailConfirmed: true,
             createdAt: new Date(Date.now() - 86_400_000 * 14).toISOString(),
             lastSignInAt: new Date().toISOString(),
@@ -332,11 +347,6 @@ export function createMockApi(): MoistrakApi {
       async confirmUserEmail() {
         await wait(250);
         return { ok: true, message: 'Demo mode: account email confirmed.' };
-      },
-
-      async setUserRole(userId, role) {
-        await wait(250);
-        return { id: userId, role };
       },
 
       async getTablePage(table: AdminTableName, limit = 25, offset = 0) {
