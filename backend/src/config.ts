@@ -6,6 +6,17 @@ const flag = z
   .transform((value) => (value === undefined ? undefined : value === 'true' || value === '1'));
 
 const schema = z.object({
+  // Omitted during migration. An empty JSON object revokes every device.
+  DEVICE_KEY_HASHES: z.string().transform((raw, ctx) => {
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'Expected a JSON device registry' });
+      return z.NEVER;
+    }
+  }).pipe(z.record(z.uuid(), z.string().regex(/^[0-9a-f]{64}$/)))
+    .refine(keys => new Set(Object.values(keys)).size === Object.keys(keys).length,
+      'Each device needs a distinct key').optional(),
   PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default('0.0.0.0'),
   SUPABASE_URL: z.url(),
@@ -32,6 +43,21 @@ const schema = z.object({
    * built-in rate limits and email confirmation apply. Only set true for trusted/local dev.
    */
   AUTO_CONFIRM_SIGNUP: flag.transform((value) => value ?? false),
+  /**
+   * Comma-separated list of admin email addresses (in addition to `app_metadata.role === 'admin'`).
+   * Defaults to `demo@moistrak.app` when omitted.
+   */
+  ADMIN_EMAILS: z
+    .string()
+    .optional()
+    .transform((value) =>
+      value === undefined
+        ? ['demo@moistrak.app']
+        : value
+            .split(',')
+            .map((item) => item.trim().toLowerCase())
+            .filter(Boolean),
+    ),
 });
 
 export type Config = z.infer<typeof schema>;

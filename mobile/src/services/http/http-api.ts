@@ -1,6 +1,12 @@
 import { AppState } from 'react-native';
 
 import type {
+  AdminCleanupResult,
+  AdminOverview,
+  AdminRecoveryInput,
+  AdminTableName,
+  AdminTablePage,
+  AdminUserSummary,
   AppSettings,
   AuthSession,
   LiveEvent,
@@ -9,6 +15,7 @@ import type {
   UpdateProfileInput,
   UpdateZoneInput,
   User,
+  UserRole,
   Zone,
 } from '@/types/domain';
 
@@ -197,6 +204,7 @@ export function createHttpApi({ servers, livePollMs, demoControls }: Options): M
       throw new ApiError(`Sign in with ${provider === 'facebook' ? 'Facebook' : 'Instagram'} is not available yet.`);
     },
     requestPasswordReset: (email) => post<void>('/auth/forgot-password', { email }, false),
+    getMe: () => request<User>('/auth/me'),
     updateProfile: (patch: UpdateProfileInput) => request<User>('/auth/profile', { method: 'PATCH', body: JSON.stringify(patch) }),
     uploadAvatar: (base64, mimeType) => post<User>('/auth/avatar', { base64, mimeType }),
     changePassword: (currentPassword, newPassword) => post<AuthSession>('/auth/password', { currentPassword, newPassword }),
@@ -305,5 +313,25 @@ export function createHttpApi({ servers, livePollMs, demoControls }: Options): M
           },
         }
       : undefined,
+
+    admin: {
+      getOverview: () => request<AdminOverview>('/admin/overview'),
+      listUsers: () => request<AdminUserSummary[]>('/admin/users'),
+      recoverUser: (userId, input: AdminRecoveryInput) =>
+        post<{ ok: true; message: string }>(`/admin/users/${userId}/recovery`, input),
+      confirmUserEmail: (userId) => post<{ ok: true; message: string }>(`/admin/users/${userId}/confirm`),
+      setUserRole: (userId, role: UserRole) =>
+        request<{ id: string; role: UserRole }>(`/admin/users/${userId}/role`, {
+          method: 'PATCH',
+          body: JSON.stringify({ role }),
+        }),
+      getTablePage: (table: AdminTableName, limit = 25, offset = 0) =>
+        request<AdminTablePage>(`/admin/tables/${table}?limit=${limit}&offset=${offset}`),
+      updateDevice: (deviceId, patch) =>
+        request<void>(`/admin/devices/${deviceId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+      runCleanup: (input) => post<AdminCleanupResult>('/admin/maintenance/cleanup', input ?? {}),
+      clearNotifications: (readOnly = true) =>
+        post<{ deletedCount: number }>('/admin/maintenance/clear-notifications', { readOnly }),
+    },
   };
 }

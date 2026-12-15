@@ -31,3 +31,7 @@ mobile/release/
 *.log
 .DS_Store
 Thumbs.db
+moistrak_esp32/sketch_nov24a/device_key.h
+
+# Non-dev docs, spreadsheets & reports
+non-dev/

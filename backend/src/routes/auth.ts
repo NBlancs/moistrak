@@ -2,8 +2,8 @@ import type { AuthError, Session } from '@supabase/supabase-js';
 import { type RequestHandler, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 
-import type { AuthSession } from '../contract.ts';
-import { context, requireUser } from '../http/auth-middleware.ts';
+import type { AuthSession, UserRole } from '../contract.ts';
+import { context, isAdminUser, requireUser } from '../http/auth-middleware.ts';
 import { HttpError } from '../http/errors.ts';
 import { changePasswordBody, emailBody, loginBody, profilePatchBody, refreshBody, registerBody, zonePhotoBody } from '../http/schemas.ts';
 import { defaultSproutAvatar, GardenService } from '../services/garden.ts';
@@ -51,11 +51,12 @@ type AuthRouteOptions = {
   rateLimited: boolean;
   allowSignups?: boolean;
   autoConfirmSignup?: boolean;
+  adminEmails?: string[];
 };
 
 export function authRoutes(
   supabase: Supabase,
-  { staleMs, rateLimited, allowSignups = true, autoConfirmSignup = false }: AuthRouteOptions,
+  { staleMs, rateLimited, allowSignups = true, autoConfirmSignup = false, adminEmails = [] }: AuthRouteOptions,
 ): Router {
   const router = Router();
   // Brute-force protection for the endpoints that take credentials.
@@ -80,17 +81,22 @@ export function authRoutes(
       })
     : (_req, _res, next) => next();
 
+  const resolveRole = (email: string, appMetadataAdmin: boolean): UserRole =>
+    isAdminUser(email, appMetadataAdmin, adminEmails) ? 'admin' : 'user';
+
   async function toAuthSession(session: Session): Promise<AuthSession> {
     const garden = new GardenService(supabase.asUser(session.access_token), session.user.id, staleMs);
     const profile = await garden.getProfile();
     const metadataName = typeof session.user.user_metadata?.name === 'string' ? session.user.user_metadata.name : null;
     const email = session.user.email ?? '';
+    const appMetadataAdmin = session.user.app_metadata?.role === 'admin';
     return {
       user: {
         id: session.user.id,
         name: profile?.name ?? metadataName ?? email.split('@')[0] ?? 'Gardener',
         email,
         avatarUrl: profile?.avatarUrl ?? defaultSproutAvatar(session.user.id),
+        role: resolveRole(email, appMetadataAdmin),
       },
       token: session.access_token,
       refreshToken: session.refresh_token,
@@ -169,6 +175,7 @@ export function authRoutes(
       name: profile?.name ?? user.email.split('@')[0] ?? 'Gardener',
       email: user.email,
       avatarUrl: profile?.avatarUrl ?? defaultSproutAvatar(user.id),
+      role: resolveRole(user.email, user.isAdmin),
     });
   });
 
@@ -181,6 +188,7 @@ export function authRoutes(
       name: updated.name,
       email: user.email,
       avatarUrl: updated.avatarUrl ?? defaultSproutAvatar(user.id),
+      role: resolveRole(user.email, user.isAdmin),
     });
   });
 
@@ -197,6 +205,7 @@ export function authRoutes(
       name: updated.name,
       email: user.email,
       avatarUrl: updated.avatarUrl ?? url,
+      role: resolveRole(user.email, user.isAdmin),
     });
   });
 

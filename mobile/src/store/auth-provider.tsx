@@ -37,6 +37,21 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (stored && rememberPref.enabled) {
         api.setSession(stored);
         setSession(stored);
+        if (stored.user.role === undefined) {
+          void api
+            .getMe()
+            .then((freshUser) => {
+              if (cancelled) return;
+              setSession((current) => {
+                if (!current) return current;
+                const next = { ...current, user: freshUser };
+                api.setSession(next);
+                void saveSession(rememberSessionRef.current ? next : null);
+                return next;
+              });
+            })
+            .catch(() => undefined);
+        }
       } else if (stored && !rememberPref.enabled) {
         void saveSession(null);
       }

@@ -8,7 +8,7 @@ const SERVER_AUTH = { persistSession: false, autoRefreshToken: false, detectSess
 export type Db = SupabaseClient<Database>;
 
 /** Verified identity taken from a Supabase access token. */
-export type AuthUser = { id: string; email: string; token: string; expiresAt: number };
+export type AuthUser = { id: string; email: string; token: string; expiresAt: number; isAdmin: boolean };
 
 export type Supabase = {
   url: string;
@@ -43,7 +43,14 @@ export function createSupabase(config: Config): Supabase {
         const { data, error } = await verifier.auth.getClaims(token, jwks ? { jwks } : undefined);
         const claims = data?.claims;
         if (error || !claims?.sub || claims.role !== 'authenticated') return null;
-        return { id: claims.sub, email: String(claims.email ?? ''), token, expiresAt: Number(claims.exp) };
+        const appMetadata = claims.app_metadata as Record<string, unknown> | undefined;
+        return {
+          id: claims.sub,
+          email: String(claims.email ?? ''),
+          token,
+          expiresAt: Number(claims.exp),
+          isAdmin: appMetadata?.role === 'admin',
+        };
       } catch {
         return null; // malformed token
       }

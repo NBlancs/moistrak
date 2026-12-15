@@ -157,3 +157,46 @@ export const deviceSyncBody = z.object({
 });
 
 export type DeviceSyncInput = z.infer<typeof deviceSyncBody>;
+
+export const userIdParam = z.object({ id: z.uuid({ error: 'User not found.' }) });
+export const deviceIdParam = z.object({ id: z.uuid({ error: 'Device not found.' }) });
+
+export const adminRecoveryBody = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('email') }),
+  z.object({ mode: z.literal('set_password'), newPassword: password }),
+]);
+
+export const adminRoleBody = z.object({
+  role: z.enum(['admin', 'user'], { error: 'Role must be admin or user.' }),
+});
+
+export const adminTableParam = z.object({
+  table: z.enum(
+    ['profiles', 'devices', 'zones', 'sensor_readings', 'watering_events', 'notifications', 'user_settings'],
+    { error: 'Unknown database table.' },
+  ),
+});
+
+export const adminTableQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const adminDevicePatchBody = z
+  .object({
+    simulated: z.boolean().optional(),
+    demoOffline: z.boolean().optional(),
+  })
+  .refine((val) => val.simulated !== undefined || val.demoOffline !== undefined, {
+    message: 'Specify `simulated` or `demoOffline`.',
+  });
+
+export const adminCleanupBody = z.object({
+  readingsDays: z.number().int().min(1).max(365).default(14),
+  notificationsDays: z.number().int().min(1).max(365).default(30),
+  wateringDays: z.number().int().min(1).max(365).default(90),
+});
+
+export const adminClearNotificationsBody = z.object({
+  readOnly: z.boolean().default(true),
+});

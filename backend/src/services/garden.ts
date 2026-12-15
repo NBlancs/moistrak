@@ -1,4 +1,6 @@
+import { Buffer } from 'node:buffer';
 import type { PostgrestError } from '@supabase/supabase-js';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 import type { AppSettings, MonitoringSnapshot, NewZoneInput, NotificationKind, UpdateZoneInput, Zone } from '../contract.ts';
 import type { Database } from '../database.types.ts';
@@ -393,7 +395,8 @@ export class GardenService {
    * Ingests live readings and status from the physical ESP32 using the server's admin client,
    * scoped strictly to `this.userId`. Returns current zone thresholds so the firmware stays in sync.
    */
-  async syncDevice(admin: Db, input: DeviceSyncInput) {
+  async syncDevice(admin: Db, input: DeviceSyncInput,
+    registry: Record<string, string> | undefined, key: string | undefined) {
     const nowMs = this.now();
     const nowIso = new Date(nowMs).toISOString();
 
@@ -408,6 +411,14 @@ export class GardenService {
 
     const device = maybe(deviceRes);
     if (!device) throw new HttpError(404, 'No MOISTRAK controller is linked to this account yet.');
+    // Bind proof to the device selected by the signed-in owner, before any writes.
+    if (registry !== undefined) {
+      const expected = registry[device.id];
+      if (!expected || !key || !/^[0-9a-f]{64}$/.test(key) ||
+          !timingSafeEqual(createHash('sha256').update(key).digest(), Buffer.from(expected, 'hex'))) {
+        throw new HttpError(403, 'Controller authorization required.');
+      }
+    }
     const settings = maybe(settingsRes) ?? DEFAULT_SETTINGS;
 
     const nextSimulated = input.handover === false ? device.simulated : false;

@@ -6,7 +6,9 @@
 
 export type ZoneId = string;
 
-export type User = { id: string; name: string; email: string; avatarUrl: string };
+export type UserRole = 'admin' | 'user';
+
+export type User = { id: string; name: string; email: string; avatarUrl: string; role?: UserRole };
 
 export type UpdateProfileInput = { name?: string; avatarUrl?: string };
 
@@ -128,3 +130,78 @@ export type LiveEvent =
   | { type: 'watering'; event: WateringEvent }
   | { type: 'notification'; notification: AppNotification }
   | { type: 'system'; system: SystemStatus };
+
+export type AdminTableName =
+  | 'profiles'
+  | 'devices'
+  | 'zones'
+  | 'sensor_readings'
+  | 'watering_events'
+  | 'notifications'
+  | 'user_settings';
+
+export type AdminUserDeviceSummary = {
+  id: string;
+  name: string;
+  online: boolean;
+  simulated: boolean;
+  demoOffline: boolean;
+  firmwareVersion: string;
+  lastSeenAt: string | null;
+};
+
+export type AdminUserSummary = {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string;
+  role: UserRole;
+  emailConfirmed: boolean;
+  createdAt: string;
+  lastSignInAt: string | null;
+  device: AdminUserDeviceSummary | null;
+  zoneCount: number;
+  wateringCount: number;
+};
+
+export type AdminOverview = {
+  health: {
+    supabase: 'ok' | 'unreachable';
+    runtime: 'local' | 'supabase-edge';
+    version: string;
+    checkedAt: string;
+  };
+  counts: {
+    users: number;
+    unconfirmedUsers: number;
+    devices: number;
+    devicesOnline: number;
+    devicesSimulated: number;
+    zones: number;
+    pumpsRunning: number;
+    sensorReadings: number;
+    wateringEvents: number;
+    notifications: number;
+    unreadNotifications: number;
+  };
+  totalWaterUsedL: number;
+  recentWatering: WateringEvent[];
+  recentAlerts: AppNotification[];
+};
+
+export type AdminTablePage = {
+  table: AdminTableName;
+  total: number;
+  limit: number;
+  offset: number;
+  rows: Record<string, unknown>[];
+};
+
+export type AdminCleanupResult = {
+  deletedReadings: number;
+  deletedNotifications: number;
+  deletedWateringEvents: number;
+  ranAt: string;
+};
+
+export type AdminRecoveryInput = { mode: 'email' } | { mode: 'set_password'; newPassword: string };

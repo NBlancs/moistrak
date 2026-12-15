@@ -1,5 +1,12 @@
 import { env } from '@/config/env';
-import type { AuthSession, LiveEvent, MonitoringSnapshot, Zone } from '@/types/domain';
+import type {
+  AdminTableName,
+  AdminUserSummary,
+  AuthSession,
+  LiveEvent,
+  MonitoringSnapshot,
+  Zone,
+} from '@/types/domain';
 
 import { ApiError, type MoistrakApi } from '../api';
 import { createDemoSnapshot, DEMO_USER } from './demo-data';
@@ -48,6 +55,11 @@ export function createMockApi(): MoistrakApi {
 
     async requestPasswordReset() {
       await wait(600);
+    },
+
+    async getMe() {
+      await wait(150);
+      return { ...DEMO_USER };
     },
 
     async updateProfile(patch) {
@@ -230,6 +242,189 @@ export function createMockApi(): MoistrakApi {
     demo: {
       setDeviceOnline(online) {
         simulator?.setOnline(online);
+      },
+    },
+
+    admin: {
+      async getOverview() {
+        await wait(250);
+        const data = getDb();
+        const totalWater = Math.round(data.history.reduce((sum, item) => sum + item.waterUsedL, 0) * 100) / 100;
+        return {
+          health: {
+            supabase: 'ok',
+            runtime: 'local',
+            version: '1.0.0',
+            checkedAt: new Date().toISOString(),
+          },
+          counts: {
+            users: 2,
+            unconfirmedUsers: 1,
+            devices: 1,
+            devicesOnline: data.system.online ? 1 : 0,
+            devicesSimulated: data.system.simulated ? 1 : 0,
+            zones: data.zones.length,
+            pumpsRunning: data.zones.filter((z) => z.pump.state === 'running').length,
+            sensorReadings: data.zones.length * 48,
+            wateringEvents: data.history.length,
+            notifications: data.notifications.length,
+            unreadNotifications: data.notifications.filter((n) => !n.read).length,
+          },
+          totalWaterUsedL: totalWater,
+          recentWatering: clone(data.history.slice(0, 10)),
+          recentAlerts: clone(data.notifications.slice(0, 10)),
+        };
+      },
+
+      async listUsers() {
+        await wait(250);
+        const data = getDb();
+        const users: AdminUserSummary[] = [
+          {
+            id: DEMO_USER.id,
+            name: DEMO_USER.name,
+            email: DEMO_USER.email,
+            avatarUrl: DEMO_USER.avatarUrl,
+            role: 'admin',
+            emailConfirmed: true,
+            createdAt: new Date(Date.now() - 86_400_000 * 14).toISOString(),
+            lastSignInAt: new Date().toISOString(),
+            device: {
+              id: 'device-demo',
+              name: data.system.deviceName,
+              online: data.system.online,
+              simulated: data.system.simulated,
+              demoOffline: !data.system.online,
+              firmwareVersion: data.system.firmwareVersion,
+              lastSeenAt: data.system.lastSyncAt,
+            },
+            zoneCount: data.zones.length,
+            wateringCount: data.history.length,
+          },
+          {
+            id: 'user-guest',
+            name: 'Guest Gardener',
+            email: 'guest@moistrak.app',
+            avatarUrl: defaultSproutAvatar('user-guest'),
+            role: 'user',
+            emailConfirmed: false,
+            createdAt: new Date(Date.now() - 86_400_000 * 3).toISOString(),
+            lastSignInAt: null,
+            device: null,
+            zoneCount: 0,
+            wateringCount: 0,
+          },
+        ];
+        return users;
+      },
+
+      async recoverUser(_userId, input) {
+        await wait(300);
+        return {
+          ok: true,
+          message:
+            input.mode === 'email'
+              ? 'Demo mode: password reset email simulated.'
+              : 'Demo mode: temporary password updated.',
+        };
+      },
+
+      async confirmUserEmail() {
+        await wait(250);
+        return { ok: true, message: 'Demo mode: account email confirmed.' };
+      },
+
+      async setUserRole(userId, role) {
+        await wait(250);
+        return { id: userId, role };
+      },
+
+      async getTablePage(table: AdminTableName, limit = 25, offset = 0) {
+        await wait(200);
+        const data = getDb();
+        const rowsByTable: Record<AdminTableName, Record<string, unknown>[]> = {
+          profiles: [{ id: DEMO_USER.id, name: DEMO_USER.name, avatar_url: DEMO_USER.avatarUrl }],
+          devices: [
+            {
+              id: 'device-demo',
+              name: data.system.deviceName,
+              online: data.system.online,
+              simulated: data.system.simulated,
+              firmware_version: data.system.firmwareVersion,
+            },
+          ],
+          zones: data.zones.map((z) => ({
+            id: z.id,
+            name: z.name,
+            plant: z.plant,
+            moisture: z.moisture,
+            temperature: z.temperature,
+            ph: z.ph,
+            pump_state: z.pump.state,
+          })),
+          sensor_readings: data.zones.map((z, idx) => ({
+            id: idx + 1,
+            zone_id: z.id,
+            moisture: z.moisture,
+            temperature: z.temperature,
+            ph: z.ph,
+            recorded_at: z.lastReadingAt,
+          })),
+          watering_events: data.history.map((e) => ({
+            id: e.id,
+            record_no: e.recordNo,
+            zone_name: e.zoneName,
+            water_used_l: e.waterUsedL,
+            duration_sec: e.durationSec,
+            ended_at: e.endedAt,
+          })),
+          notifications: data.notifications.map((n) => ({
+            id: n.id,
+            kind: n.kind,
+            title: n.title,
+            read: n.read,
+            created_at: n.createdAt,
+          })),
+          user_settings: [
+            {
+              user_id: DEMO_USER.id,
+              irrigation_mode: data.settings.irrigationMode,
+              dynamic_threshold: data.settings.dynamicThreshold,
+              default_threshold: data.settings.defaultThreshold,
+            },
+          ],
+        };
+        const all = rowsByTable[table] ?? [];
+        return {
+          table,
+          total: all.length,
+          limit,
+          offset,
+          rows: all.slice(offset, offset + limit),
+        };
+      },
+
+      async updateDevice(_deviceId, patch) {
+        await wait(250);
+        if (patch.demoOffline !== undefined) simulator?.setOnline(!patch.demoOffline);
+      },
+
+      async runCleanup() {
+        await wait(300);
+        return {
+          deletedReadings: 0,
+          deletedNotifications: 0,
+          deletedWateringEvents: 0,
+          ranAt: new Date().toISOString(),
+        };
+      },
+
+      async clearNotifications(readOnly = true) {
+        await wait(250);
+        const data = getDb();
+        const before = data.notifications.length;
+        data.notifications = readOnly ? data.notifications.filter((n) => !n.read) : [];
+        return { deletedCount: before - data.notifications.length };
       },
     },
   };

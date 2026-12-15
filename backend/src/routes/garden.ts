@@ -102,7 +102,8 @@ export function gardenRoutes(supabase: Supabase, config: Config): Router {
       throw new HttpError(503, 'Device sync requires SUPABASE_SECRET_KEY on the server.');
     }
     const payload = deviceSyncBody.parse(req.body);
-    res.json(await context(res).garden.syncDevice(supabase.admin, payload));
+    res.json(await context(res).garden.syncDevice(supabase.admin, payload,
+      config.DEVICE_KEY_HASHES, req.get('X-Moistrak-Device-Key')));
   });
 
   return router;

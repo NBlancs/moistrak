@@ -1,4 +1,10 @@
 import type {
+  AdminCleanupResult,
+  AdminOverview,
+  AdminRecoveryInput,
+  AdminTableName,
+  AdminTablePage,
+  AdminUserSummary,
   AppSettings,
   AuthSession,
   LiveEvent,
@@ -8,6 +14,7 @@ import type {
   UpdateProfileInput,
   UpdateZoneInput,
   User,
+  UserRole,
   Zone,
   ZoneId,
 } from '@/types/domain';
@@ -30,6 +37,7 @@ export interface MoistrakApi {
   signUp(name: string, email: string, password: string): Promise<AuthSession>;
   signInWithProvider(provider: SocialProvider): Promise<AuthSession>;
   requestPasswordReset(email: string): Promise<void>;
+  getMe(): Promise<User>;
   updateProfile(patch: UpdateProfileInput): Promise<User>;
   uploadAvatar(base64: string, mimeType: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<User>;
   changePassword(currentPassword: string, newPassword: string): Promise<AuthSession>;
@@ -68,6 +76,19 @@ export interface MoistrakApi {
     setDeviceOnline(online: boolean): void;
     /** Switches the backend device between simulated demo data and live ESP32 readings. */
     setSimulated?(simulated: boolean): Promise<void>;
+  };
+
+  /** Admin dashboard endpoints (requires admin role). */
+  admin: {
+    getOverview(): Promise<AdminOverview>;
+    listUsers(): Promise<AdminUserSummary[]>;
+    recoverUser(userId: string, input: AdminRecoveryInput): Promise<{ ok: true; message: string }>;
+    confirmUserEmail(userId: string): Promise<{ ok: true; message: string }>;
+    setUserRole(userId: string, role: UserRole): Promise<{ id: string; role: UserRole }>;
+    getTablePage(table: AdminTableName, limit?: number, offset?: number): Promise<AdminTablePage>;
+    updateDevice(deviceId: string, patch: { simulated?: boolean; demoOffline?: boolean }): Promise<void>;
+    runCleanup(input?: { readingsDays?: number; notificationsDays?: number; wateringDays?: number }): Promise<AdminCleanupResult>;
+    clearNotifications(readOnly?: boolean): Promise<{ deletedCount: number }>;
   };
 }
 

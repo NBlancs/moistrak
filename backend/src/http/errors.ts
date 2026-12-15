@@ -42,7 +42,7 @@ export const notFound: RequestHandler = (_req, _res, next) => next(new HttpError
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof ZodError) {
     const first = error.issues[0];
-    res.status(400).json({ message: first?.message ?? 'Invalid request.', issues: error.issues });
+    res.status(400).json({ message: first?.message ?? 'Invalid request.' });
     return;
   }
   if (error instanceof HttpError) {

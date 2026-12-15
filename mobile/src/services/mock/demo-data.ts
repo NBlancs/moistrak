@@ -19,6 +19,7 @@ export const DEMO_USER: User = {
   name: 'Demo Gardener',
   email: 'demo@moistrak.app',
   avatarUrl: defaultSproutAvatar('user-demo'),
+  role: 'admin',
 };
 
 type ZoneSeed = Omit<Zone, 'lastReadingAt' | 'pump' | 'lastWateredAt' | 'waterUsedTodayL' | 'flowRateLpm'> & {

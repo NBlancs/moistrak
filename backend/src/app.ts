@@ -4,6 +4,7 @@ import helmet from 'helmet';
 
 import type { Config } from './config.ts';
 import { errorHandler, notFound } from './http/errors.ts';
+import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { gardenRoutes } from './routes/garden.ts';
 import type { Supabase } from './supabase.ts';
@@ -32,6 +33,11 @@ export function createApp({ config, supabase, basePath = '/api', runtime = 'loca
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
+  app.use((_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
   // The app authenticates with bearer tokens (no cookies), so any origin may call the API.
   app.use(cors());
   const jsonDefault = express.json({ limit: '32kb' });
@@ -64,9 +70,11 @@ export function createApp({ config, supabase, basePath = '/api', runtime = 'loca
       rateLimited: config.RATE_LIMIT,
       allowSignups: config.ALLOW_SIGNUPS,
       autoConfirmSignup: config.AUTO_CONFIRM_SIGNUP,
+      adminEmails: config.ADMIN_EMAILS,
     }),
   );
   app.use(basePath, gardenRoutes(supabase, config));
+  app.use(basePath, adminRoutes(supabase, config, { runtime, version: VERSION }));
 
   app.use(notFound);
   app.use(errorHandler);

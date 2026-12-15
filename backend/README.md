@@ -120,3 +120,26 @@ select cron.alter_job((select jobid from cron.job where jobname = 'moistrak-sim-
    server's `SUPABASE_SECRET_KEY`), the API automatically sets `public.devices.simulated = false`,
    updates live readings/Wi-Fi metadata, logs `sensor_readings` every minute, and returns current
    zone thresholds.
+
+## Controller sync protection
+
+The gateway continues to require the normal user session. To require a
+second credential, configure DEVICE_KEY_HASHES on the server as a JSON
+object mapping each linked device UUID to a unique lowercase SHA-256 hex
+digest. The digest covers the UTF-8 text of the 64 lowercase hex characters
+that encode a random 32-byte controller secret. Never send the registry to
+the app or commit the secret.
+
+On the controller, define MOISTRAK_DEVICE_KEY as a quoted string in the
+ignored device_key.h beside the sketch. Keep the Wi-Fi and account settings
+in the separate ignored secrets.h based on secrets.h.example. The firmware
+uses the Arduino ESP32 certificate bundle and network time. Confirm that
+the device can reach a time source and validate its HTTPS server.
+
+Provision and test all controllers before switching on enforcement.
+An absent registry preserves the original session-only behavior. A configured
+registry covers every device. An empty JSON object blocks all controller
+syncs. To revoke an individual device, remove its entry and reload the
+configuration on every instance. Do not unset the registry to revoke keys.
+User routes such as /snapshot do not require a controller credential.
+The test suite uses ephemeral values and an in-memory database fixture.

@@ -4,6 +4,13 @@
 #include <Preferences.h>
 #include <OneWire.h>
 #include <DallasTemperature.h>
+#include <time.h>
+#if __has_include("device_key.h")
+#include "device_key.h"
+#endif
+
+extern const uint8_t caStart[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t caEnd[] asm("_binary_x509_crt_bundle_end");
 
 // =============================================================================
 // MOISTRAK ESP32 Firmware
@@ -11,17 +18,10 @@
 // Phase 2: RS485 Soil NPK via 5V MAX485 (RX2=16, TX2=17, DE/RE=32) +
 //          Analog 0-5V Soil pH SN-3000-TR-PH-V05 (GPIO 35 via 1k/(1k+1k) divider)
 // Phase 3: FS300A Water Flow Sensor (GPIO 23 via 10k/(10k+10k) divider) +
-//          1-Channel 5V Relay for 12V Water Pump (GPIO 26; GPIO 25 reserved for Solenoid)
+//          Relay #1 Water Pump (GPIO 26) + Relay #2 12V DC NC Solenoid (GPIO 25)
 // =============================================================================
 
-// --- Wi-Fi Credentials ---
-const char* WIFI_SSID = "Redmi 13C";
-const char* WIFI_PASS = "12345678";
-
-// --- MOISTRAK Backend (Supabase Edge Function) ---
-const char* API_BASE_URL     = "https://twmdytjqchiifotbgjht.supabase.co/functions/v1/moistrak-api";
-const char* ACCOUNT_EMAIL    = "demo@moistrak.app";
-const char* ACCOUNT_PASSWORD = "moistrak123";
+#include "secrets.h"
 const char* FIRMWARE_VERSION = "v1.4.0-esp32";
 
 // --- Soil Moisture Sensor (Dedicated Live Zone on Channel 4) ---
@@ -71,40 +71,67 @@ void IRAM_ATTR onFlowPulse() {
   portEXIT_CRITICAL_ISR(&flowMux);
 }
 
-// --- Phase 3: Water Pump Relay (GPIO 26; GPIO 25 reserved for Solenoid) ---
+// --- Phase 3: Water Pump Relay (GPIO 26) + 12V DC NC Solenoid Relay (GPIO 25) ---
 #define PUMP_RELAY_PIN     26
-#define SOLENOID_RELAY_PIN 25 // Reserved for Solenoid Valve Relay later
+#define SOLENOID_RELAY_PIN 25
 
-bool pumpActiveLow          = true;  // Most 5V relay modules are Active-LOW (type 'invert' in Serial to flip)
-bool pumpRunning            = false;
-bool autoIrrigationEnabled  = false; // Starts OFF on boot so pump won't run dry on desk (type 'auto' to enable)
-unsigned long pumpStartedMs = 0;
-unsigned long pumpStopAtMs  = 0;     // Non-zero when running a timed pulse or safety cap
-const unsigned long PUMP_PULSE_MS      = 2000;  // 'p' command: safe 2-second test burst
+bool pumpActiveLow               = true;  // Active-LOW open-drain ('invert' flips Pump relay)
+bool solenoidActiveLow           = true;  // Active-LOW open-drain ('invertsol' flips Solenoid relay)
+bool pumpRunning                 = false;
+bool solenoidOpen                = false;
+bool autoIrrigationEnabled       = false; // Starts OFF on boot so pump won't run dry on desk ('auto' toggles)
+unsigned long pumpStartedMs      = 0;
+unsigned long pumpStopAtMs       = 0;     // Non-zero when running a timed pulse or safety cap
+unsigned long solenoidCloseAtMs  = 0;     // Non-zero during standalone 's' solenoid test pulse
+const unsigned long SOLENOID_LEAD_MS   = 500;   // Open solenoid 500 ms BEFORE starting pump
+const unsigned long SOLENOID_TRAIL_MS  = 500;   // Close solenoid 500 ms AFTER stopping pump
+const unsigned long PUMP_PULSE_MS      = 2000;  // 'p' / 's' command: safe 2-second test burst
 const unsigned long PUMP_MAX_RUN_MS    = 15000; // Hard 15-second safety shutoff in auto mode
 const unsigned long PUMP_MANUAL_MAX_MS = 60000; // 60-second safety shutoff for manual app ON
 const int PUMP_REFILL_MARGIN           = 15;    // Auto mode stops at effectiveThreshold + 15%
 bool lastServerManualPumpOn            = false;
 
-void applyPumpOutput() {
-  if (pumpActiveLow) {
+void applyRelayOutput(int pin, bool active, bool activeLow) {
+  if (activeLow) {
     // Open-drain switching for 5V opto-isolated relays on a 3.3V ESP32:
     // OFF = high-impedance INPUT (blocks 5V->3.3V leak), ON = OUTPUT LOW.
-    if (pumpRunning) {
-      digitalWrite(PUMP_RELAY_PIN, LOW);
-      pinMode(PUMP_RELAY_PIN, OUTPUT);
+    if (active) {
+      digitalWrite(pin, LOW);
+      pinMode(pin, OUTPUT);
     } else {
-      pinMode(PUMP_RELAY_PIN, INPUT);
+      pinMode(pin, INPUT);
     }
   } else {
-    pinMode(PUMP_RELAY_PIN, OUTPUT);
-    digitalWrite(PUMP_RELAY_PIN, pumpRunning ? HIGH : LOW);
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, active ? HIGH : LOW);
   }
 }
 
+void applyPumpOutput() {
+  applyRelayOutput(PUMP_RELAY_PIN, pumpRunning, pumpActiveLow);
+}
+
+void applySolenoidOutput() {
+  applyRelayOutput(SOLENOID_RELAY_PIN, solenoidOpen, solenoidActiveLow);
+}
+
+void setSolenoid(bool open, const char* reason, unsigned long pulseDurationMs = 0) {
+  solenoidOpen = open;
+  solenoidCloseAtMs = (open && pulseDurationMs > 0) ? (millis() + pulseDurationMs) : 0;
+  applySolenoidOutput();
+  Serial.printf("[Solenoid] %s (%s)\n", open ? "OPEN" : "CLOSED", reason);
+}
+
 void setPump(bool on, const char* reason, unsigned long durationLimitMs = PUMP_MAX_RUN_MS) {
-  unsigned long now = millis();
   if (on) {
+    // Safe sequence: open Solenoid 500 ms BEFORE starting Pump
+    if (!solenoidOpen) {
+      setSolenoid(true, "lead before pump");
+      delay(SOLENOID_LEAD_MS);
+    } else {
+      solenoidCloseAtMs = 0; // Keep open while pump runs
+    }
+    unsigned long now = millis();
     pumpRunning   = true;
     pumpStartedMs = now;
     pumpStopAtMs  = now + durationLimitMs;
@@ -118,6 +145,11 @@ void setPump(bool on, const char* reason, unsigned long durationLimitMs = PUMP_M
     if (wasRunning) {
       Serial.printf("[Pump] OFF (%s)\n", reason);
     }
+    // Safe sequence: wait 500 ms AFTER stopping Pump, then close Solenoid
+    if (solenoidOpen) {
+      if (wasRunning) delay(SOLENOID_TRAIL_MS);
+      setSolenoid(false, "trail after pump");
+    }
   }
 }
 
@@ -128,7 +160,13 @@ void handleSerialCommands() {
   cmd.toLowerCase();
   if (cmd.length() == 0) return;
 
-  if (cmd == "p" || cmd == "pulse") {
+  if (cmd == "s" || cmd == "sol" || cmd == "solenoid") {
+    if (pumpRunning) {
+      Serial.println("[Solenoid] Ignored while pump is running; type 'off' first.");
+    } else {
+      setSolenoid(true, "manual 2s solenoid test", PUMP_PULSE_MS);
+    }
+  } else if (cmd == "p" || cmd == "pulse") {
     setPump(true, "manual 2s pulse", PUMP_PULSE_MS);
   } else if (cmd == "on") {
     setPump(true, "manual ON", PUMP_MAX_RUN_MS);
@@ -146,8 +184,14 @@ void handleSerialCommands() {
     Serial.printf("[Pump] Relay polarity -> %s (pump is currently %s)\n",
                   pumpActiveLow ? "ACTIVE-LOW" : "ACTIVE-HIGH",
                   pumpRunning ? "ON" : "OFF");
+  } else if (cmd == "invertsol") {
+    solenoidActiveLow = !solenoidActiveLow;
+    applySolenoidOutput();
+    Serial.printf("[Solenoid] Relay polarity -> %s (solenoid is currently %s)\n",
+                  solenoidActiveLow ? "ACTIVE-LOW" : "ACTIVE-HIGH",
+                  solenoidOpen ? "OPEN" : "CLOSED");
   } else {
-    Serial.println("[Pump] Commands: 'p' (2s test pulse), 'on', 'off', 'auto' (toggle auto), 'invert' (flip relay logic)");
+    Serial.println("[Phase3] Commands: 's' (2s solenoid test), 'p' (2s full valve+pump pulse), 'on', 'off', 'auto', 'invert', 'invertsol'");
   }
 }
 
@@ -385,8 +429,7 @@ void readAnalogPH(float& phOut, float& sensorVoltsOut) {
 void connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
 
-  Serial.print("[WiFi] Connecting to ");
-  Serial.println(WIFI_SSID);
+  Serial.println("[WiFi] Connecting...");
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.persistent(false);
@@ -400,9 +443,7 @@ void connectWiFi() {
   Serial.println();
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.print("[WiFi] Connected! IP: ");
-    Serial.print(WiFi.localIP());
-    Serial.print(" | RSSI: ");
+    Serial.print("[WiFi] Connected. RSSI: ");
     Serial.print(WiFi.RSSI());
     Serial.println(" dBm");
   } else {
@@ -411,8 +452,15 @@ void connectWiFi() {
 }
 
 int postJson(const String& path, const String& body, const String& bearer, String& responseOut) {
+  responseOut = "";
+  if (!String(API_BASE_URL).startsWith("https://")) return -1;
+  // Retry on the next sync tick instead of blocking local relay checks.
+  if (time(nullptr) < 1735689600) {
+    Serial.println("[TLS] Waiting for network time.");
+    return -1;
+  }
   WiFiClientSecure client;
-  client.setInsecure();
+  client.setCACertBundle(caStart, caEnd - caStart);
 
   HTTPClient http;
   String url = String(API_BASE_URL) + path;
@@ -424,6 +472,11 @@ int postJson(const String& path, const String& body, const String& bearer, Strin
   http.setConnectTimeout(8000);
   http.setTimeout(10000);
   http.addHeader("Content-Type", "application/json");
+#ifdef MOISTRAK_DEVICE_KEY
+  if (path == "/device/sync") {
+    http.addHeader("X-Moistrak-Device-Key", MOISTRAK_DEVICE_KEY);
+  }
+#endif
   if (bearer.length() > 0) {
     http.addHeader("Authorization", "Bearer " + bearer);
   }
@@ -449,7 +502,7 @@ bool loginToBackend() {
       return true;
     }
   }
-  Serial.printf("[Auth] Login failed (HTTP %d): %s\n", code, resp.c_str());
+  Serial.printf("[Auth] Login failed (HTTP %d)\n", code);
   return false;
 }
 
@@ -586,7 +639,7 @@ bool syncReading(float moisturePct, bool tempValid, float tempC, bool phValid, f
     return true;
   }
 
-  Serial.printf("[Sync] Failed (HTTP %d): %s\n", code, resp.c_str());
+  Serial.printf("[Sync] Failed (HTTP %d)\n", code);
   return false;
 }
 
@@ -627,13 +680,17 @@ void setup() {
   Serial.printf("[Flow] FS300A interrupt attached on GPIO %d (INPUT_PULLDOWN + %luus debounce)\n",
                 FLOW_SENSOR_PIN, (unsigned long)FLOW_MIN_PULSE_US);
 
-  // Set relay OFF before enabling output to prevent a boot glitch
+  // Set both relays OFF before enabling outputs to prevent boot glitches
+  applySolenoidOutput();
   applyPumpOutput();
+  Serial.printf("[Solenoid] Relay initialized CLOSED on GPIO %d (%s)\n",
+                SOLENOID_RELAY_PIN, solenoidActiveLow ? "ACTIVE-LOW open-drain" : "ACTIVE-HIGH");
   Serial.printf("[Pump] Relay initialized OFF on GPIO %d (%s)\n",
                 PUMP_RELAY_PIN, pumpActiveLow ? "ACTIVE-LOW open-drain" : "ACTIVE-HIGH");
-  Serial.println("[Pump] Serial test commands: 'p' (2s pulse), 'on', 'off', 'auto', 'invert'");
+  Serial.println("[Phase3] Serial commands: 's' (2s solenoid), 'p' (2s valve+pump), 'on', 'off', 'auto', 'invert', 'invertsol'");
 
   connectWiFi();
+  configTime(0, 0, "pool.ntp.org", "time.google.com");
   if (WiFi.status() == WL_CONNECTED) {
     loginToBackend();
   }
@@ -647,6 +704,9 @@ void loop() {
   // Enforce timed pulse / hard safety shutoff
   if (pumpRunning && pumpStopAtMs > 0 && (long)(now - pumpStopAtMs) >= 0) {
     setPump(false, "timer/safety shutoff");
+  }
+  if (!pumpRunning && solenoidOpen && solenoidCloseAtMs > 0 && (long)(now - solenoidCloseAtMs) >= 0) {
+    setSolenoid(false, "solenoid test timer ended");
   }
 
   if (WiFi.status() != WL_CONNECTED && (now - lastWifiRetryMs >= WIFI_RETRY_INTERVAL_MS)) {
@@ -714,8 +774,9 @@ void loop() {
     totalFlowPulses += pulses;
     lastFlowRateLpm = (float)pulses / FS300A_HZ_PER_LPM; // sampled every 1.0 s
     float totalLiters = (float)totalFlowPulses / FS300A_PULSES_PER_LITER;
-    Serial.printf("[Phase3] Flow(GPIO%d): %lu pulses/s | %.2f L/min | total %.3f L | Pump(GPIO%d): %s%s\n",
+    Serial.printf("[Phase3] Flow(GPIO%d): %lu pulses/s | %.2f L/min | total %.3f L | Sol(GPIO%d): %s | Pump(GPIO%d): %s%s\n",
                   FLOW_SENSOR_PIN, (unsigned long)pulses, lastFlowRateLpm, totalLiters,
+                  SOLENOID_RELAY_PIN, solenoidOpen ? "OPEN" : "CLOSED",
                   PUMP_RELAY_PIN, pumpRunning ? "ON" : "OFF",
                   autoIrrigationEnabled ? " [AUTO]" : " [MANUAL]");
   }
