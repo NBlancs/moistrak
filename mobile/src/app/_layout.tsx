@@ -8,18 +8,24 @@ import {
   Poppins_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/poppins';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppUpdatePrompt } from '@/components/updates/AppUpdatePrompt';
+import {
+  configurePushNotifications,
+  requestPushPermission,
+  subscribeToNotificationTaps,
+} from '@/services/push-notifications';
 import { AuthProvider, useAuth } from '@/store/auth-provider';
 import { MoistrakProvider } from '@/store/moistrak-provider';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
+configurePushNotifications();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -55,6 +61,14 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
+
+  useEffect(() => {
+    if (!isRegularUser) return;
+    void requestPushPermission();
+    return subscribeToNotificationTaps((target) => {
+      router.push(target);
+    });
+  }, [isRegularUser]);
 
   if (!ready) return null;
 

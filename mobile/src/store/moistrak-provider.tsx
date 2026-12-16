@@ -1,6 +1,7 @@
-import { createContext, use, useEffect, useReducer, useState, type PropsWithChildren } from 'react';
+import { createContext, use, useEffect, useReducer, useRef, useState, type PropsWithChildren } from 'react';
 
 import { api, errorMessage } from '@/services';
+import { deliverLocalPush, shouldDeliverPush } from '@/services/push-notifications';
 import type {
   AppNotification,
   AppSettings,
@@ -176,6 +177,8 @@ export function MoistrakProvider({ enabled, children }: PropsWithChildren<{ enab
   });
   const [attempt, setAttempt] = useState(0);
   const [wasEnabled, setWasEnabled] = useState(enabled);
+  const deliveredPushIdsRef = useRef<Set<string>>(new Set());
+  const settingsRef = useRef<AppSettings | null>(null);
 
   // Reset during render when the session changes, so no stale data is ever shown.
   if (wasEnabled !== enabled) {
@@ -184,7 +187,14 @@ export function MoistrakProvider({ enabled, children }: PropsWithChildren<{ enab
   }
 
   useEffect(() => {
-    if (!enabled) return;
+    settingsRef.current = state.data?.settings ?? null;
+  }, [state.data?.settings]);
+
+  useEffect(() => {
+    if (!enabled) {
+      deliveredPushIdsRef.current.clear();
+      return;
+    }
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
 
@@ -192,8 +202,21 @@ export function MoistrakProvider({ enabled, children }: PropsWithChildren<{ enab
       .getSnapshot()
       .then((data) => {
         if (cancelled) return;
+        settingsRef.current = data.settings;
+        for (const item of data.notifications) {
+          deliveredPushIdsRef.current.add(item.id);
+        }
         dispatch({ type: 'loaded', data });
-        unsubscribe = api.subscribe((event) => dispatch({ type: 'live', event }));
+        unsubscribe = api.subscribe((event) => {
+          if (
+            event.type === 'notification' &&
+            shouldDeliverPush(event.notification, settingsRef.current, deliveredPushIdsRef.current)
+          ) {
+            deliveredPushIdsRef.current.add(event.notification.id);
+            void deliverLocalPush(event.notification);
+          }
+          dispatch({ type: 'live', event });
+        });
       })
       .catch((error) => {
         if (!cancelled) dispatch({ type: 'failed', error: errorMessage(error) });

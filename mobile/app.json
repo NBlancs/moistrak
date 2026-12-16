@@ -2,7 +2,7 @@
   "expo": {
     "name": "MOISTRAK",
     "slug": "moistrak",
-    "version": "1.5.2",
+    "version": "1.6.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "moistrak",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.moistrak.app",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#F0FAF2",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -41,6 +41,13 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#0B5E3A"
+        }
+      ],
       [
         "expo-build-properties",
         {

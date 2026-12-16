@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Slider from '@react-native-community/slider';
 import Constants from 'expo-constants';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
@@ -19,6 +19,12 @@ import { APP_VERSION } from '@/appVersion';
 import { PLANT_IMAGES } from '@/constants/plant-images';
 import { useNow } from '@/hooks/use-now';
 import { api, errorMessage } from '@/services';
+import {
+  getPushPermissionStatus,
+  requestPushPermission,
+  sendTestPushNotification,
+  type PushPermissionStatus,
+} from '@/services/push-notifications';
 import { useAuth } from '@/store/auth-provider';
 import { useMoistrak } from '@/store/moistrak-provider';
 import { colors, fonts, spacing } from '@/theme';
@@ -42,6 +48,34 @@ export default function SettingsScreen() {
   const [defaultDraft, setDefaultDraft] = useState<number | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [pushStatus, setPushStatus] = useState<PushPermissionStatus>('undetermined');
+
+  useEffect(() => {
+    let cancelled = false;
+    void getPushPermissionStatus().then((next) => {
+      if (!cancelled) setPushStatus(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const enablePush = async () => {
+    const granted = await requestPushPermission();
+    const next = await getPushPermissionStatus();
+    setPushStatus(next);
+    if (!granted && next === 'denied') {
+      showAlert('Notifications blocked', 'Enable notifications for MOISTRAK in your device settings to receive push alerts.');
+    }
+  };
+
+  const triggerTestPush = async () => {
+    const result = await sendTestPushNotification();
+    setPushStatus(await getPushPermissionStatus());
+    if (!result.ok) {
+      showAlert('Could not send test alert', result.reason);
+    }
+  };
 
   if (!system || !settings) return null;
 
@@ -242,7 +276,38 @@ export default function SettingsScreen() {
 
       <SectionTitle title="Notifications" />
       <Card style={styles.group}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Enable device push alerts"
+          onPress={enablePush}
+          style={({ pressed }) => [pressed && styles.pressed]}>
+          <SettingRow
+            icon="bell-badge-outline"
+            label="Push alerts"
+            description="Native OS alerts when watering starts, moisture drops, or temperature spikes"
+            right={
+              <StatusChip
+                tone={pushStatus === 'granted' ? 'good' : pushStatus === 'denied' ? 'danger' : 'warning'}
+                label={pushStatus === 'granted' ? 'Enabled' : pushStatus === 'denied' ? 'Blocked' : 'Tap to enable'}
+              />
+            }
+          />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Send test push notification"
+          onPress={triggerTestPush}
+          style={({ pressed }) => [pressed && styles.pressed]}>
+          <SettingRow
+            divider
+            icon="bell-ring-outline"
+            label="Send test notification"
+            description="Preview a MOISTRAK push alert on this device"
+            right={<MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />}
+          />
+        </Pressable>
         <ToggleRow
+          divider
           icon="water-pump"
           label="Irrigation started / completed"
           enabled={settings.notifications.irrigation}
