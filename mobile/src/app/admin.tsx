@@ -22,7 +22,7 @@ import { confirmAction } from '@/utils/alert';
 type AdminTab = 'overview' | 'users' | 'data' | 'maintenance';
 
 const TABS: { id: AdminTab; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
+  { id: 'overview', label: 'Reports' },
   { id: 'users', label: 'Users' },
   { id: 'data', label: 'Data' },
   { id: 'maintenance', label: 'Maint.' },

@@ -40,6 +40,13 @@ export function UsersTab({ users, now, onSelectUser }: UsersTabProps) {
 
   return (
     <View style={styles.root}>
+      <Card style={styles.banner}>
+        <MaterialCommunityIcons name="lock-reset" size={18} color={colors.primary} />
+        <Text style={styles.bannerText}>
+          Account recovery: tap any user below to send a password reset email, set a temporary password, or confirm their email.
+        </Text>
+      </Card>
+
       <TextField
         label="Search users"
         placeholder="Search by name or email"
@@ -129,6 +136,22 @@ export function UsersTab({ users, now, onSelectUser }: UsersTabProps) {
 const styles = StyleSheet.create({
   root: {
     gap: spacing.md,
+  },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.primarySoft,
+    borderColor: '#CFE6D8',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  bannerText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.primary,
   },
   filterRow: {
     flexDirection: 'row',
