@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { PaginationBar } from '@/components/admin/pagination-bar';
 import { SettingRow, ToggleRow } from '@/components/settings/setting-row';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -11,6 +12,9 @@ import { colors, fonts, spacing } from '@/theme';
 import type { AdminCleanupResult, AdminUserSummary } from '@/types/domain';
 import { confirmAction, showAlert } from '@/utils/alert';
 import { timeAgo } from '@/utils/format';
+import { paginateList } from '@/utils/pagination';
+
+const PAGE_SIZE = 5;
 
 type MaintenanceTabProps = {
   users: AdminUserSummary[];
@@ -22,8 +26,10 @@ type MaintenanceTabProps = {
 export function MaintenanceTab({ users, now, onRefresh }: MaintenanceTabProps) {
   const [busy, setBusy] = useState<'cleanup' | 'clear-read' | 'clear-all' | string | null>(null);
   const [lastCleanup, setLastCleanup] = useState<AdminCleanupResult | null>(null);
+  const [devicePage, setDevicePage] = useState(1);
 
   const devices = users.flatMap((user) => (user.device ? [{ owner: user.email, device: user.device }] : []));
+  const pagedDevices = paginateList(devices, devicePage, PAGE_SIZE);
 
   const triggerCleanup = () => {
     confirmAction(
@@ -133,15 +139,22 @@ export function MaintenanceTab({ users, now, onRefresh }: MaintenanceTabProps) {
         </View>
       </Card>
 
-      <SectionTitle title="Device Fleet Controls" meta={`${devices.length} device${devices.length === 1 ? '' : 's'}`} />
-      {devices.length === 0 ? (
+      <SectionTitle
+        title="Device Fleet Controls"
+        meta={
+          pagedDevices.totalPages > 1
+            ? `Page ${pagedDevices.currentPage}/${pagedDevices.totalPages}`
+            : `${devices.length} device${devices.length === 1 ? '' : 's'}`
+        }
+      />
+      {pagedDevices.items.length === 0 ? (
         <Card>
           <Text variant="caption" style={styles.empty}>
             No ESP32 controllers registered yet.
           </Text>
         </Card>
       ) : (
-        devices.map(({ owner, device }) => (
+        pagedDevices.items.map(({ owner, device }) => (
           <Card key={device.id} style={styles.deviceCard}>
             <SettingRow
               icon="chip"
@@ -168,6 +181,14 @@ export function MaintenanceTab({ users, now, onRefresh }: MaintenanceTabProps) {
           </Card>
         ))
       )}
+      <PaginationBar
+        currentPage={pagedDevices.currentPage}
+        totalPages={pagedDevices.totalPages}
+        startIndex={pagedDevices.startIndex}
+        endIndex={pagedDevices.endIndex}
+        totalItems={pagedDevices.totalItems}
+        onPageChange={setDevicePage}
+      />
     </View>
   );
 }

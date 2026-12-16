@@ -1,6 +1,8 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { PaginationBar } from '@/components/admin/pagination-bar';
 import { Card } from '@/components/ui/card';
 import { SectionTitle } from '@/components/ui/section-title';
 import { StatusChip } from '@/components/ui/status-chip';
@@ -8,6 +10,9 @@ import { Text } from '@/components/ui/text';
 import { colors, fonts, spacing } from '@/theme';
 import type { AdminOverview } from '@/types/domain';
 import { formatDuration, formatLiters, timeAgo } from '@/utils/format';
+import { paginateList } from '@/utils/pagination';
+
+const PAGE_SIZE = 5;
 
 type OverviewTabProps = {
   overview: AdminOverview;
@@ -17,6 +22,11 @@ type OverviewTabProps = {
 /** System KPIs, health check, recent watering reports, and recent alerts across all users. */
 export function OverviewTab({ overview, now }: OverviewTabProps) {
   const { counts, health, totalWaterUsedL, recentWatering, recentAlerts } = overview;
+  const [wateringPage, setWateringPage] = useState(1);
+  const [alertsPage, setAlertsPage] = useState(1);
+
+  const pagedWatering = paginateList(recentWatering, wateringPage, PAGE_SIZE);
+  const pagedAlerts = paginateList(recentAlerts, alertsPage, PAGE_SIZE);
 
   const metrics = [
     {
@@ -106,14 +116,21 @@ export function OverviewTab({ overview, now }: OverviewTabProps) {
         ))}
       </View>
 
-      <SectionTitle title="Recent Watering Reports" meta={`${recentWatering.length} latest`} />
+      <SectionTitle
+        title="Recent Watering Reports"
+        meta={
+          pagedWatering.totalPages > 1
+            ? `Page ${pagedWatering.currentPage}/${pagedWatering.totalPages}`
+            : `${recentWatering.length} latest`
+        }
+      />
       <Card style={styles.listCard}>
-        {recentWatering.length === 0 ? (
+        {pagedWatering.items.length === 0 ? (
           <Text variant="caption" style={styles.empty}>
             No watering events recorded yet.
           </Text>
         ) : (
-          recentWatering.map((event, index) => (
+          pagedWatering.items.map((event, index) => (
             <View key={event.id} style={[styles.reportRow, index > 0 && styles.divider]}>
               <View style={styles.reportCopy}>
                 <Text style={styles.reportTitle}>
@@ -129,15 +146,30 @@ export function OverviewTab({ overview, now }: OverviewTabProps) {
           ))
         )}
       </Card>
+      <PaginationBar
+        currentPage={pagedWatering.currentPage}
+        totalPages={pagedWatering.totalPages}
+        startIndex={pagedWatering.startIndex}
+        endIndex={pagedWatering.endIndex}
+        totalItems={pagedWatering.totalItems}
+        onPageChange={setWateringPage}
+      />
 
-      <SectionTitle title="Recent System Alerts" meta={`${recentAlerts.length} latest`} />
+      <SectionTitle
+        title="Recent System Alerts"
+        meta={
+          pagedAlerts.totalPages > 1
+            ? `Page ${pagedAlerts.currentPage}/${pagedAlerts.totalPages}`
+            : `${recentAlerts.length} latest`
+        }
+      />
       <Card style={styles.listCard}>
-        {recentAlerts.length === 0 ? (
+        {pagedAlerts.items.length === 0 ? (
           <Text variant="caption" style={styles.empty}>
             No alerts recorded yet.
           </Text>
         ) : (
-          recentAlerts.map((alert, index) => (
+          pagedAlerts.items.map((alert, index) => (
             <View key={alert.id} style={[styles.reportRow, index > 0 && styles.divider]}>
               <View style={styles.reportCopy}>
                 <Text style={styles.reportTitle}>{alert.title}</Text>
@@ -153,6 +185,14 @@ export function OverviewTab({ overview, now }: OverviewTabProps) {
           ))
         )}
       </Card>
+      <PaginationBar
+        currentPage={pagedAlerts.currentPage}
+        totalPages={pagedAlerts.totalPages}
+        startIndex={pagedAlerts.startIndex}
+        endIndex={pagedAlerts.endIndex}
+        totalItems={pagedAlerts.totalItems}
+        onPageChange={setAlertsPage}
+      />
     </View>
   );
 }

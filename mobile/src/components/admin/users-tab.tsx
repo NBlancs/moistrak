@@ -2,6 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { PaginationBar } from '@/components/admin/pagination-bar';
 import { Avatar } from '@/components/avatar';
 import { Card } from '@/components/ui/card';
 import { StatusChip } from '@/components/ui/status-chip';
@@ -10,6 +11,9 @@ import { TextField } from '@/components/ui/text-field';
 import { colors, fonts, radius, spacing } from '@/theme';
 import type { AdminUserSummary } from '@/types/domain';
 import { timeAgo } from '@/utils/format';
+import { paginateList } from '@/utils/pagination';
+
+const PAGE_SIZE = 5;
 
 type UserFilter = 'all' | 'admins' | 'unconfirmed';
 
@@ -19,10 +23,11 @@ type UsersTabProps = {
   onSelectUser: (user: AdminUserSummary) => void;
 };
 
-/** Searchable directory of Supabase user accounts and their device/zone reports. */
+/** Searchable, paginated directory of Supabase user accounts and their device/zone reports. */
 export function UsersTab({ users, now, onSelectUser }: UsersTabProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<UserFilter>('all');
+  const [page, setPage] = useState(1);
 
   const query = search.trim().toLowerCase();
   const filtered = users.filter((user) => {
@@ -31,6 +36,8 @@ export function UsersTab({ users, now, onSelectUser }: UsersTabProps) {
     if (!query) return true;
     return user.name.toLowerCase().includes(query) || user.email.toLowerCase().includes(query);
   });
+
+  const paged = paginateList(filtered, page, PAGE_SIZE);
 
   const filters: { id: UserFilter; label: string }[] = [
     { id: 'all', label: `All (${users.length})` },
@@ -51,7 +58,10 @@ export function UsersTab({ users, now, onSelectUser }: UsersTabProps) {
         label="Search users"
         placeholder="Search by name or email"
         value={search}
-        onChangeText={setSearch}
+        onChangeText={(value) => {
+          setSearch(value);
+          setPage(1);
+        }}
         autoCapitalize="none"
         autoCorrect={false}
       />
@@ -64,7 +74,10 @@ export function UsersTab({ users, now, onSelectUser }: UsersTabProps) {
               key={item.id}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              onPress={() => setFilter(item.id)}
+              onPress={() => {
+                setFilter(item.id);
+                setPage(1);
+              }}
               style={({ pressed }) => [styles.filterChip, active && styles.filterChipActive, pressed && styles.pressed]}>
               <Text style={[styles.filterText, active && styles.filterTextActive]} numberOfLines={1}>
                 {item.label}
@@ -74,14 +87,14 @@ export function UsersTab({ users, now, onSelectUser }: UsersTabProps) {
         })}
       </View>
 
-      {filtered.length === 0 ? (
+      {paged.items.length === 0 ? (
         <Card>
           <Text variant="caption" style={styles.empty}>
             No matching user accounts found.
           </Text>
         </Card>
       ) : (
-        filtered.map((user) => (
+        paged.items.map((user) => (
           <Pressable
             key={user.id}
             accessibilityRole="button"
@@ -129,6 +142,15 @@ export function UsersTab({ users, now, onSelectUser }: UsersTabProps) {
           </Pressable>
         ))
       )}
+
+      <PaginationBar
+        currentPage={paged.currentPage}
+        totalPages={paged.totalPages}
+        startIndex={paged.startIndex}
+        endIndex={paged.endIndex}
+        totalItems={paged.totalItems}
+        onPageChange={setPage}
+      />
     </View>
   );
 }

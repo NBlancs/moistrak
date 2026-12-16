@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { type ComponentProps, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,20 +15,22 @@ import { Text } from '@/components/ui/text';
 import { useNow } from '@/hooks/use-now';
 import { api, errorMessage } from '@/services';
 import { useAuth } from '@/store/auth-provider';
-import { colors, fonts, radius, shadow, spacing } from '@/theme';
+import { colors, fonts, shadow, spacing } from '@/theme';
 import type { AdminOverview, AdminTableName, AdminTablePage, AdminUserSummary } from '@/types/domain';
 import { confirmAction } from '@/utils/alert';
 
 type AdminTab = 'overview' | 'users' | 'data' | 'maintenance';
+type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
-const TABS: { id: AdminTab; label: string }[] = [
-  { id: 'overview', label: 'Reports' },
-  { id: 'users', label: 'Users' },
-  { id: 'data', label: 'Data' },
-  { id: 'maintenance', label: 'Maint.' },
+const TABS: { id: AdminTab; label: string; icon: IconName; activeIcon: IconName }[] = [
+  { id: 'overview', label: 'Reports', icon: 'chart-box-outline', activeIcon: 'chart-box' },
+  { id: 'users', label: 'Users & Recovery', icon: 'account-group-outline', activeIcon: 'account-group' },
+  { id: 'data', label: 'Supabase Data', icon: 'database-outline', activeIcon: 'database' },
+  { id: 'maintenance', label: 'Maintenance', icon: 'wrench-outline', activeIcon: 'wrench' },
 ];
 
-const TABLE_PAGE_SIZE = 25;
+const TABLE_PAGE_SIZE = 5;
+const PILL_BAR_HEIGHT = 66;
 
 /** Admin console for account recovery, user & table reports, and system maintenance. */
 export default function AdminScreen() {
@@ -36,6 +38,7 @@ export default function AdminScreen() {
   const { session, signOut } = useAuth();
   const now = useNow(30_000);
   const isAdmin = session?.user.role === 'admin';
+  const scrollRef = useRef<ScrollView>(null);
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [loading, setLoading] = useState(isAdmin);
@@ -103,6 +106,7 @@ export default function AdminScreen() {
 
   const selectTab = (nextTab: AdminTab) => {
     setTab(nextTab);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
     if (nextTab === 'data' && (!tablePage || tablePage.table !== table)) {
       void loadTable(table, 0);
     }
@@ -113,10 +117,17 @@ export default function AdminScreen() {
     void loadTable(nextTable, 0);
   };
 
+  const handleDataPageChange = (nextOffset: number) => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    void loadTable(table, nextOffset);
+  };
+
   const handleRefresh = async () => {
     await loadCore(true);
     if (tab === 'data') await loadTable(table, tablePage?.offset ?? 0);
   };
+
+  const activeTabInfo = TABS.find((item) => item.id === tab) ?? TABS[0];
 
   if (!isAdmin) {
     return (
@@ -162,11 +173,9 @@ export default function AdminScreen() {
           <Text style={styles.headerTitle} numberOfLines={1}>
             Admin Dashboard
           </Text>
-          {!!session?.user.email && (
-            <Text style={styles.headerSubtitle} numberOfLines={1}>
-              {session.user.email}
-            </Text>
-          )}
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {session?.user.email ? `${activeTabInfo.label} · ${session.user.email}` : activeTabInfo.label}
+          </Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -177,26 +186,12 @@ export default function AdminScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.tabBar} accessibilityRole="tablist">
-        {TABS.map((item) => {
-          const active = tab === item.id;
-          return (
-            <Pressable
-              key={item.id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => selectTab(item.id)}
-              style={({ pressed }) => [styles.tabPill, active && styles.tabPillActive, pressed && styles.pressed]}>
-              <Text style={[styles.tabText, active && styles.tabTextActive]} numberOfLines={1} adjustsFontSizeToFit>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xxl }]}
+        ref={scrollRef}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) + PILL_BAR_HEIGHT + spacing.xxl },
+        ]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.primary} />}>
         {!!error && (
@@ -221,13 +216,37 @@ export default function AdminScreen() {
                 page={tablePage}
                 loading={tableLoading}
                 onSelectTable={selectTable}
-                onPageChange={(nextOffset) => loadTable(table, nextOffset)}
+                onPageChange={handleDataPageChange}
               />
             )}
             {tab === 'maintenance' && <MaintenanceTab users={users} now={now} onRefresh={() => loadCore(true)} />}
           </>
         )}
       </ScrollView>
+
+      <View style={[styles.navWrapper, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+        <View style={styles.navBar} accessibilityRole="tablist">
+          {TABS.map((item) => {
+            const focused = tab === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: focused }}
+                accessibilityLabel={item.label}
+                onPress={() => selectTab(item.id)}
+                hitSlop={6}
+                style={({ pressed }) => [styles.navItem, focused && styles.navItemActive, pressed && styles.pressed]}>
+                <MaterialCommunityIcons
+                  name={focused ? item.activeIcon : item.icon}
+                  size={focused ? 24 : 26}
+                  color={focused ? colors.white : colors.textMuted}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
 
       {selectedUser && (
         <UserRecoverySheet
@@ -283,38 +302,9 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.78,
   },
-  tabBar: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    marginHorizontal: spacing.screen,
-    marginTop: spacing.xs,
-    marginBottom: spacing.md,
-    padding: 4,
-    borderRadius: radius.pill,
-    backgroundColor: '#EEF3EF',
-  },
-  tabPill: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-    paddingHorizontal: 6,
-    borderRadius: radius.pill,
-  },
-  tabPillActive: {
-    backgroundColor: colors.primary,
-    ...shadow.soft,
-  },
-  tabText: {
-    fontFamily: fonts.button,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-  tabTextActive: {
-    color: colors.white,
-  },
   content: {
     paddingHorizontal: spacing.screen,
+    paddingTop: spacing.xs,
     gap: spacing.md,
   },
   loadingWrap: {
@@ -330,6 +320,36 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
     color: colors.dangerText,
+  },
+  navWrapper: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: spacing.screen + spacing.sm,
+    pointerEvents: 'box-none',
+  },
+  navBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    height: PILL_BAR_HEIGHT,
+    paddingHorizontal: spacing.sm,
+    borderRadius: 33,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadow.floating,
+  },
+  navItem: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navItemActive: {
+    backgroundColor: colors.primary,
   },
   restrictedWrap: {
     flex: 1,

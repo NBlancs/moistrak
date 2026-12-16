@@ -1,6 +1,6 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { PaginationBar } from '@/components/admin/pagination-bar';
 import { Card } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { colors, fonts, radius, spacing } from '@/theme';
@@ -33,11 +33,13 @@ function formatCell(value: unknown): string {
 
 /** Live Supabase table browser with pagination across all public schema tables. */
 export function DataTab({ table, page, loading, onSelectTable, onPageChange }: DataTabProps) {
-  const limit = page?.limit ?? 25;
+  const limit = page?.limit ?? 5;
   const offset = page?.offset ?? 0;
   const total = page?.total ?? 0;
-  const hasPrev = offset > 0;
-  const hasNext = offset + limit < total;
+  const currentPage = Math.floor(offset / limit) + 1;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const startIndex = offset;
+  const endIndex = Math.min(offset + (page?.rows.length ?? 0), total);
 
   return (
     <View style={styles.root}>
@@ -94,33 +96,15 @@ export function DataTab({ table, page, loading, onSelectTable, onPageChange }: D
         })
       )}
 
-      {total > limit && (
-        <View style={styles.pagination}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Previous rows"
-            disabled={!hasPrev || loading}
-            onPress={() => onPageChange(Math.max(0, offset - limit))}
-            style={({ pressed }) => [styles.pageBtn, !hasPrev && styles.pageBtnDisabled, pressed && hasPrev && styles.pressed]}>
-            <MaterialCommunityIcons name="chevron-left" size={18} color={hasPrev ? colors.primary : colors.textMuted} />
-            <Text style={[styles.pageText, !hasPrev && styles.pageTextDisabled]}>Prev</Text>
-          </Pressable>
-
-          <Text style={styles.pageMeta}>
-            Page {Math.floor(offset / limit) + 1} of {Math.max(1, Math.ceil(total / limit))}
-          </Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Next rows"
-            disabled={!hasNext || loading}
-            onPress={() => onPageChange(offset + limit)}
-            style={({ pressed }) => [styles.pageBtn, !hasNext && styles.pageBtnDisabled, pressed && hasNext && styles.pressed]}>
-            <Text style={[styles.pageText, !hasNext && styles.pageTextDisabled]}>Next</Text>
-            <MaterialCommunityIcons name="chevron-right" size={18} color={hasNext ? colors.primary : colors.textMuted} />
-          </Pressable>
-        </View>
-      )}
+      <PaginationBar
+        currentPage={currentPage}
+        totalPages={totalPages}
+        startIndex={startIndex}
+        endIndex={endIndex}
+        totalItems={total}
+        disabled={loading}
+        onPageChange={(nextPage) => onPageChange((nextPage - 1) * limit)}
+      />
     </View>
   );
 }
@@ -204,39 +188,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 12,
     color: colors.text,
-  },
-  pagination: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.xs,
-  },
-  pageBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 14,
-    height: 38,
-    borderRadius: radius.pill,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    backgroundColor: colors.white,
-  },
-  pageBtnDisabled: {
-    borderColor: colors.border,
-    backgroundColor: '#F5F7F6',
-  },
-  pageText: {
-    fontFamily: fonts.button,
-    fontSize: 13,
-    color: colors.primary,
-  },
-  pageTextDisabled: {
-    color: colors.textMuted,
-  },
-  pageMeta: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 12,
-    color: colors.textMuted,
   },
 });
